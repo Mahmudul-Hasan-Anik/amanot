@@ -10,7 +10,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import * as api from '../lib/api';
 import { smsGateway } from '../services/smsGateway';
 import { LedgerSummary, emptyLedgerSummary } from '../lib/ledger';
-import { validateNewInvestment, contractAmounts, allocateInvestmentPayment, roundMoney, investmentSchedule, isoToday } from '../lib/investment';
+import { validateNewInvestment, contractAmounts, investmentAllocation, roundMoney, investmentEnd, canRenewInvestment, isoToday, monthDate, RenewalRequest } from '../lib/investment';
 
 function demoAccount(accounts:CashAccount[],method:string){return accounts.find(a=>a.type===(method==='cash'?'cashier':method));}
 export function fundLabel(category:api.FundCategory){return category==='opening'?'প্রারম্ভিক ব্যালেন্স':category==='capital'?'মূলধন / অনুদান':'অন্যান্য আয়';}
@@ -128,6 +128,7 @@ export interface SomitiState {
   postDemoInvestment: (data:import('../lib/investment').NewInvestment)=>Promise<void>;
   createInvestment: (data: import('../lib/investment').NewInvestment) => Promise<void>;
   collectInvestment: (data: import('../lib/investment').InvestmentPayment) => Promise<Transaction>;
+  renewInvestment: (data: RenewalRequest) => Promise<void>;
   reverseInvestment: (id: string, paymentId: string, reason: string) => Promise<void>;
   notices: Notice[];
   auditLogs: AuditLog[];
@@ -388,13 +389,15 @@ export const useSomitiStore = create<SomitiState>()(
         if(REMOTE){await api.updateInvestment(p);await get().syncFromServer();return;}
         const project=get().projects.find(x=>x.id===p.id);const c=project?.contract;if(!project||!c)throw new Error('বিনিয়োগ পাওয়া যায়নি');
         const next={...c,...Object.fromEntries(Object.entries(p).filter(([k,v])=>v!==undefined&&!['id','reason','memberId','paymentMethod'].includes(k)))} as typeof c;
-        const termsChanged=next.principal!==c.principal||next.profitPct!==c.profitPct||next.termMonths!==c.termMonths||next.disbursedDate!==c.disbursedDate||next.firstDueDate!==c.firstDueDate;
-        if(termsChanged&&project.returnedAmount>0)throw new Error('কিস্তি নেওয়া শুরু হয়েছে; টাকার শর্ত বদলাতে আগে কিস্তি বাতিল করুন');
-        const amounts=contractAmounts(next.principal,next.profitPct);next.profitAmount=amounts.profit;
+        if(validateNewInvestment({...next,paymentMethod:p.paymentMethod||c.paymentMethod||'cash'}))throw new Error('বিনিয়োগের তথ্য সঠিকভাবে পূরণ করুন');
+        const termsChanged=next.principal!==c.principal||next.profitPct!==c.profitPct||next.termMonths!==c.termMonths||next.disbursedDate!==c.disbursedDate||next.firstDueDate!==c.firstDueDate||
+          (next.fixedProfit??null)!==(c.fixedProfit??null)||(next.payout||'monthly')!==(c.payout||'monthly')||!!next.retainPrincipal!==!!c.retainPrincipal;
+        if(termsChanged&&(project.returnedAmount>0||c.renewals?.length))throw new Error('টাকার শর্ত বদলানো যাবে না');
+        if(termsChanged)next.profitAmount=contractAmounts(next.principal,next.profitPct,next).profit;
         let cashAccounts=get().cashAccounts;
         if(next.principal!==c.principal){const method=(p.paymentMethod||'cash');const account=demoAccount(cashAccounts,method);const delta=roundMoney(next.principal-c.principal);
           if(!account||account.amount<delta)throw new Error('নির্বাচিত হিসাবে পর্যাপ্ত টাকা নেই');cashAccounts=cashAccounts.map(a=>a.id===account.id?{...a,amount:roundMoney(a.amount-delta)}:a);}
-        set({cashAccounts,projects:get().projects.map(x=>x.id===p.id?{...x,name:next.recipientName,investedAmount:next.principal,remainingAmount:Math.max(0,next.principal-x.returnedAmount),startDate:next.disbursedDate,contract:next}:x),dataVersion:get().dataVersion+1});
+        set({cashAccounts,projects:get().projects.map(x=>x.id===p.id?{...x,name:next.recipientName,investedAmount:next.principal,remainingAmount:termsChanged?next.principal:x.remainingAmount,startDate:next.disbursedDate,expectedEnd:termsChanged?investmentEnd(next):x.expectedEnd,contract:next}:x),dataVersion:get().dataVersion+1});
       },
       changeMemberNumber: async(memberId,number,reason)=>{
         const auth=require('../features/auth/authStore').useAuthStore.getState();
@@ -469,12 +472,11 @@ export const useSomitiStore = create<SomitiState>()(
         if(get().projects.some(p=>p.id===data.id))return;
         const account=get().cashAccounts.find(a=>a.type===(data.paymentMethod==='cash'?'cashier':data.paymentMethod));
         if(!account||account.amount<data.principal)throw new Error('পর্যাপ্ত ব্যালেন্স নেই');
-        const amounts=contractAmounts(data.principal,data.profitPct);
+        const amounts=contractAmounts(data.principal,data.profitPct,data);
         const contract={...data,profitAmount:amounts.profit,number:'INV-'+data.id.slice(0,8)};
-        const schedule=investmentSchedule(contract,0);
         const project:Project={id:data.id,name:data.recipientName,type:'বিনিয়োগ',location:data.address,manager:'',status:'ongoing',
           investedAmount:data.principal,returnedAmount:0,netProfit:0,roiPct:0,startDate:data.disbursedDate,
-          expectedEnd:schedule[schedule.length-1].dueDate,recoveryPct:0,remainingAmount:data.principal,contract};
+          expectedEnd:investmentEnd(contract),recoveryPct:0,remainingAmount:data.principal,contract};
         const cashAccounts=get().cashAccounts.map(a=>a.id===account.id?{...a,amount:roundMoney(a.amount-data.principal)}:a);
         const projects=[project,...get().projects];const cashAndBank=cashAccounts.reduce((s,a)=>s+a.amount,0);
         const transaction:Transaction={id:api.uuid(),projectId:project.id,receiptNo:contract.number+'-OUT',memberId:project.id,
@@ -490,11 +492,12 @@ export const useSomitiStore = create<SomitiState>()(
         if(!project||!c)throw new Error('বিনিয়োগ পাওয়া যায়নি');
         const account=get().cashAccounts.find(a=>a.type===(data.paymentMethod==='cash'?'cashier':data.paymentMethod));
         if(!account)throw new Error('হিসাব পাওয়া যায়নি');
-        const allocation=allocateInvestmentPayment(c.principal,c.profitAmount,project.returnedAmount,data.amount);
+        const allocation=investmentAllocation(c,project.returnedAmount,data.amount,data.date);
         const received=roundMoney(project.returnedAmount+data.amount);
-        const projects=get().projects.map(p=>p.id!==project.id?p:{...p,returnedAmount:received,remainingAmount:Math.max(0,c.principal-received),
-          netProfit:Math.max(0,received-c.principal),roiPct:Math.round(Math.max(0,received-c.principal)/c.principal*100),
-          recoveryPct:Math.min(100,Math.round(received/c.principal*100)),status:(received===roundMoney(c.principal+c.profitAmount)?'completed':'ongoing') as Project['status']});
+        const remainingAmount=roundMoney(project.remainingAmount-allocation.principalPart),netProfit=roundMoney(project.netProfit+allocation.profitPart);
+        const projects=get().projects.map(p=>p.id!==project.id?p:{...p,returnedAmount:received,remainingAmount,
+          netProfit,roiPct:Math.round(netProfit/c.principal*100),
+          recoveryPct:Math.round((c.principal-remainingAmount)/c.principal*100),status:(received===roundMoney(c.principal+c.profitAmount)?'completed':'ongoing') as Project['status']});
         const transaction:Transaction={...data,...allocation,receiptNo:'INV-PAY-'+data.id.slice(0,8),memberId:project.id,memberName:c.recipientName,
           memberCode:c.number,type:'profit',date:api.bnDate(data.date),dateISO:data.date,createdAt:new Date().toISOString()};
         const cashAccounts=get().cashAccounts.map(a=>a.id===account.id?{...a,amount:roundMoney(a.amount+data.amount)}:a);
@@ -502,6 +505,19 @@ export const useSomitiStore = create<SomitiState>()(
         set({projects,cashAccounts,transactions:[transaction,...get().transactions],dataVersion:get().dataVersion+1,
           somitiInfo:{...get().somitiInfo,cashAndBank,totalFund:cashAndBank+projects.reduce((s,p)=>s+p.remainingAmount,0),yearlyProjectProfit:get().somitiInfo.yearlyProjectProfit+allocation.profitPart}});
         return transaction;
+      },
+      renewInvestment: async(data)=>{
+        if(REMOTE){await api.renewInvestment(data);await get().syncFromServer();return;}
+        const project=get().projects.find(p=>p.id===data.projectId), c=project?.contract;
+        if(!project||!c)throw new Error('বিনিয়োগ পাওয়া যায়নি');
+        if(c.renewals?.some(r=>r.id===data.id))return;
+        const total=roundMoney(c.profitAmount+data.profit);
+        if(!canRenewInvestment(c,project.returnedAmount)||data.previousDue!==investmentEnd(c)||
+          !Number.isInteger(data.months)||data.months<1||data.months>120||!Number.isFinite(data.profit)||
+          data.profit<=0||data.profit!==roundMoney(data.profit)||c.principal+total>999999999999.99)throw new Error('নবায়নের শর্ত সঠিক নয়');
+        const dueDate=monthDate(data.previousDue,data.months);
+        const contract={...c,profitAmount:total,renewals:[...(c.renewals||[]),{id:data.id,dueDate,months:data.months,profit:data.profit}]};
+        set({projects:get().projects.map(p=>p.id===project.id?{...p,expectedEnd:dueDate,contract}:p),dataVersion:get().dataVersion+1});
       },
       reverseInvestment: async(id,paymentId,reason)=>{
         if(REMOTE){await api.reverseInvestment(id,paymentId,reason);await get().syncFromServer();return;}

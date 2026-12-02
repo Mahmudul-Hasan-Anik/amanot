@@ -171,6 +171,57 @@ async function main(){
   await assert.rejects(()=>submit({...request,id:id(801),from:'missing'}));
   await setRole('field_worker');await assert.rejects(()=>submit({...request,id:id(801)}));await setRole('super_admin');
  });
+ await as('postgres');
+ await load('20261118190000_collection_book_receipts.sql');
+ await load('20261202120000_investment_profit_renewal.sql');
+ await load('20261202120000_investment_profit_renewal.sql');
+ await as('authenticated',owner);
+ await setRole('cashier');
+ const investmentRpc=(name,p)=>one(`select * from ${name}($1::jsonb)`,[JSON.stringify(p)]);
+ const maturity=(await one("select ($1::date - interval '1 year')::date::text d",[today])).d;
+ const terms={recipientName:'Fixed return',phone:'01712345678',principal:20000,profitPct:0,termMonths:12,
+  disbursedDate:maturity,firstDueDate:today,paymentMethod:'bank',contacts:[],fixedProfit:2345.67,payout:'maturity'};
+ await pass('fixed maturity and annual profit keep their exact amounts and dates',async()=>{
+  const single=await investmentRpc('create_investment',{...terms,id:id(801)});
+  assert.equal(single.expected_end,today);
+  await investmentRpc('update_investment_contract',{id:id(801),fixedProfit:3456.78});
+  assert.equal(Number((await one('select profit_amount from investment_contracts where id=$1',[id(801)])).profit_amount),3456.78);
+  const annual=await investmentRpc('create_investment',{...terms,id:id(802),payout:'annual',termMonths:24});
+  const next=(await one("select ($1::date + interval '1 year')::date::text d",[today])).d;
+  assert.equal(annual.expected_end,next);
+  assert.equal(Number((await one('select profit_amount from investment_contracts where id=$1',[id(802)])).profit_amount),4691.34);
+  const firstAnnual=await investmentRpc('collect_investment_payment',{id:id(808),projectId:id(802),amount:terms.fixedProfit,date:today,paymentMethod:'bank',bookReceiptNo:'803'});
+  assert.equal(Number(firstAnnual.principal_part),0);
+  assert.equal(Number(firstAnnual.profit_part),terms.fixedProfit);
+ });
+ await pass('profit-only collection, renewal and reversal preserve principal and cash accounting',async()=>{
+  const projectId=id(803);
+  await investmentRpc('create_investment',{...terms,id:projectId,retainPrincipal:true});
+  const payment={id:id(804),projectId,amount:terms.fixedProfit,date:today,paymentMethod:'bank',bookReceiptNo:'802'};
+  const renewal={id:id(805),projectId,previousDue:today,months:18,profit:2700};
+  await assert.rejects(()=>investmentRpc('renew_investment',renewal));
+  await assert.rejects(()=>investmentRpc('collect_investment_payment',{...payment,amount:2400}));
+  const balance=Number((await money()).bank);
+  const paymentRow=await investmentRpc('collect_investment_payment',payment);
+  assert.equal(Number(paymentRow.principal_part),0);
+  assert.equal(Number(paymentRow.profit_part),terms.fixedProfit);
+  assert.equal((await investmentRpc('collect_investment_payment',payment)).id,paymentRow.id);
+  const renewed=await investmentRpc('renew_investment',renewal);
+  const replay=await investmentRpc('renew_investment',renewal);
+  assert.equal(renewed.expected_end,replay.expected_end);
+  assert.equal(Number(renewed.remaining_amount),terms.principal);
+  assert.equal(Number(renewed.net_profit),terms.fixedProfit);
+  assert.equal(Number((await money()).bank),balance+terms.fixedProfit);
+  await assert.rejects(()=>investmentRpc('renew_investment',{...renewal,id:id(806)}));
+  await investmentRpc('update_investment_contract',{id:projectId,address:'Updated'});
+  assert.equal(Number((await one('select profit_amount from investment_contracts where id=$1',[projectId])).profit_amount),5045.67);
+  await setRole('super_admin');
+  await one('select * from reverse_investment_payment($1,$2,$3)',[id(807),payment.id,'Correct receipt']);
+  const reversed=await one('select remaining_amount,net_profit from projects where id=$1',[projectId]);
+  assert.equal(Number(reversed.remaining_amount),terms.principal);
+  assert.equal(Number(reversed.net_profit),0);
+  assert.equal(Number((await money()).bank),balance);
+ });
  console.log(checks+' digital-khata DB checks passed (disposable fixtures).');
  }finally{await db.close();}
 }

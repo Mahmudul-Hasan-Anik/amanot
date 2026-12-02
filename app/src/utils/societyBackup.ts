@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { exportFilename } from './exportFilename';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { fetchTransactionHistory } from '../lib/api';
+import type { InvestmentPayout, InvestmentRenewal } from '../lib/investment';
 import type { SomitiState, Transaction } from '../store/somitiStore';
 
 export interface SocietyBackupData {
@@ -74,6 +75,10 @@ export interface SocietyBackupData {
     principal: number;
     profitAmount: number;
     profitPct?: number;
+    fixedProfit?: number | null;
+    payout?: InvestmentPayout;
+    retainPrincipal?: boolean;
+    renewals?: InvestmentRenewal[];
     tenureMonths: number;
     termMonths?: number;
     disbursedDate?: string;
@@ -220,6 +225,10 @@ export async function buildSocietyBackup(state: SomitiState): Promise<SocietyBac
         principal,
         profitAmount: profit,
         profitPct: p.contract?.profitPct,
+        fixedProfit: p.contract?.fixedProfit,
+        payout: p.contract?.payout,
+        retainPrincipal: p.contract?.retainPrincipal,
+        renewals: p.contract?.renewals,
         tenureMonths: p.contract?.termMonths || 12,
         termMonths: p.contract?.termMonths || 12,
         disbursedDate: p.contract?.disbursedDate || p.startDate,

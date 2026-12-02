@@ -729,20 +729,28 @@ export function mapInvestmentContract(r:any): import('./investment').InvestmentC
   return {id:r.id,memberId:r.member_id||undefined,number:r.contract_no,recipientName:r.recipient_name,
     phone:r.phone,whatsapp:r.whatsapp||'',address:r.address||'',nid:r.nid||'',fatherName:r.father_name||'',motherName:r.mother_name||'',
     contacts:r.emergency_contacts||[],principal:num(r.principal),profitPct:num(r.profit_pct),profitAmount:num(r.profit_amount),
+    fixedProfit:r.fixed_profit==null?null:num(r.fixed_profit),payout:r.payout,retainPrincipal:r.retain_principal,renewals:r.renewals||[],
     termMonths:r.term_months,disbursedDate:r.disbursed_date,firstDueDate:r.first_due_date,purpose:r.purpose||'',paymentMethod:r.payment_method||'cash',
     legacySchedulePending:r.request_payload?.legacySchedulePending===true};
 }
 async function fetchInvestmentContracts():Promise<any[]> {
-  try { return await allRows('investment_contracts','id,member_id,contract_no,recipient_name,phone,whatsapp,address,nid,father_name,mother_name,emergency_contacts,principal,profit_pct,profit_amount,term_months,disbursed_date,first_due_date,purpose,payment_method,request_payload'); }
+  try { return await allRows('investment_contracts','*'); }
   catch(e:any) {
     // Read-only compatibility until the additive contract migration is deployed.
     if(e.code==='42P01'||e.code==='PGRST205'||/Could not find the table.*investment_contracts/.test(e.message||''))return [];
     throw e;
   }
 }
+async function saveInvestmentTerms(fn:string,p:Partial<import('./investment').NewInvestment>&{id:string;reason?:string}) {
+  if((p.fixedProfit!=null||p.retainPrincipal||(p.payout&&p.payout!=='monthly'))&&Number(await rpc('app_build_version',{}))<25) {
+    throw new Error('বিনিয়োগের নতুন সুবিধার জন্য সার্ভার আপডেট করুন। / Update the server to save these investment terms.');
+  }
+  return khata(fn,{p});
+}
 /** One-step investment: the decision is taken outside the app. */
-export const createInvestment = (p:import('./investment').NewInvestment) => khata('create_investment',{p});
-export const updateInvestment = (p:Partial<import('./investment').NewInvestment>&{id:string;reason?:string}) => khata('update_investment_contract',{p});
+export const createInvestment = (p:import('./investment').NewInvestment) => saveInvestmentTerms('create_investment',p);
+export const updateInvestment = (p:Partial<import('./investment').NewInvestment>&{id:string;reason?:string}) => saveInvestmentTerms('update_investment_contract',p);
+export const renewInvestment = (p:import('./investment').RenewalRequest) => rpc('renew_investment',{p});
 export const collectInvestment = async(p:import('./investment').InvestmentPayment):Promise<Transaction> =>
   mapTransaction(await rpc('collect_investment_payment',{p}));
 export const reverseInvestment = (id:string,paymentId:string,reason:string) => rpc('reverse_investment_payment',{p_id:id,p_payment_id:paymentId,p_reason:reason});

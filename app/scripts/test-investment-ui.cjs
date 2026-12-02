@@ -42,6 +42,15 @@ async function main(){
  assert.equal(f.render().filter(n=>n.type==='Input'&&n.props.label==='Name').length,0,'emergency contacts start hidden (optional)');
  f.button('Check and save').props.onPress();assert.equal(f.writes.length,0,'review cannot post');assert.ok(f.button('Save investment'),'no NID, parents or contacts needed');
  await f.button('Save investment').props.onPress();assert.equal(f.writes.length,1);assert.equal(f.writes[0].contacts.length,0);assert.equal(f.writes[0].memberId,undefined);assert.equal(f.writes[0].profitPct,20);assert.equal(f.writes[0].paymentMethod,'cash');assert.ok(f.routes[0].includes('/project/'+f.writes[0].id),'opens the new contract straight away');
+ const fixed=fixture();fixed.press('Outside person').props.onPress();fixed.input('Full name').props.onChangeText('External');fixed.input('Mobile number').props.onChangeText('01733000001');
+ fixed.input('Amount ৳').props.onChangeText('40000');fixed.press('Fixed profit').props.onPress();fixed.press('Annually').props.onPress();
+ fixed.input('Profit per year ৳').props.onChangeText('2345.67');fixed.input('Months').props.onChangeText('24');
+ fixed.button('Keep principal invested').props.onPress();fixed.button('Check and save').props.onPress();await fixed.button('Save investment').props.onPress();
+ const annual={...fixed.writes[0],profitAmount:4691.34};
+ assert.equal(annual.payout,'annual');assert.equal(annual.fixedProfit,2345.67);assert.equal(annual.retainPrincipal,true);
+ assert.equal(domain.investmentSchedule(annual,0)[1].amount,2345.67);
+ assert.equal(domain.investmentAllocation({...annual,retainPrincipal:false},0,2345.67,annual.firstDueDate).principalPart,0);
+ assert.equal(domain.canRenewInvestment(annual,4691.34,domain.investmentEnd(annual)),true);
  const short=fixture();short.press('Outside person').props.onPress();short.input('Full name').props.onChangeText('X');short.input('Mobile number').props.onChangeText('01733000001');short.input('Amount ৳').props.onChangeText('60000');short.input('Profit %').props.onChangeText('10');
  assert.ok(short.press('+ Add money'),'shortage shown before saving with an add-money shortcut');short.button('Check and save').props.onPress();assert.equal(short.button('Save investment'),undefined);
  short.press('+ Add money').props.onPress();assert.ok(short.routes[0].includes('/fund/new?method=cash&amount=10000'));
