@@ -97,7 +97,7 @@ export default function MemberDashboardScreen() {
         {/* Members see only their profile, savings (deposits and withdrawals) and notices. */}
         <View style={styles.heroCard}>
           <Text style={styles.heroLabel}>{l('My savings', 'আমার সঞ্চয়')}</Text>
-          <Text style={styles.heroAmount}>{formatMoney(showProfit ? (member.totalDeposit || 0) : Math.max(0, (member.totalDeposit || 0) - (member.profitBalance || 0)))}</Text>
+          <Text style={styles.heroAmount}>{formatMoney(Math.max(0, (member.totalDeposit || 0) - (member.profitBalance || 0)))}</Text>
           <Text style={styles.heroLabel}>{member.status==='inactive'?l('Inactive','নিষ্ক্রিয়'):l('Active','সক্রিয়')}</Text>
         </View>
         <MemberBalanceSummary member={member} requests={withdrawalRequests} showProfit={showProfit}/>

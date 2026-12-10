@@ -91,8 +91,8 @@ export default function PassbookScreen() {
       {error || problem ? <Text style={s.error}>{error || problem}</Text> : null}
       {!data && !error ? <Text style={s.muted}>{l('Loading…', 'লোড হচ্ছে…')}</Text> : null}
       {m ? <View style={s.summary}>
-        <View style={{ flex: 1 }}><Text style={s.heroLabel}>{l('Savings now', 'এখন সঞ্চয়')}</Text><Text style={s.big}>{money(m.totalDeposit)}</Text></View>
-        {(m.profitBalance || 0) > 0 ? <View style={{ alignItems: 'flex-end' }}><Text style={s.heroLabel}>{l('of which profit', 'এর মধ্যে মুনাফা')}</Text><Text style={s.mid}>{money(m.profitBalance || 0)}</Text></View> : null}
+        <View style={{ flex: 1 }}><Text style={s.heroLabel}>{l('Savings now', 'এখন সঞ্চয়')}</Text><Text style={s.big}>{money(Math.max(0,m.totalDeposit-(m.profitBalance||0)))}</Text></View>
+        {(m.profitBalance || 0) > 0 ? <View style={{ alignItems: 'flex-end' }}><Text style={s.heroLabel}>{l('Allocated profit', 'বণ্টিত মুনাফা')}</Text><Text style={s.mid}>{money(m.profitBalance || 0)}</Text></View> : null}
       </View> : null}
       {report ? <View style={s.table}>
         <View style={[s.tr, s.th]}><Text style={[s.c1, s.thText]}>{l('Date', 'তারিখ')}</Text><Text style={[s.c2, s.thText]}>{l('In', 'জমা')}</Text><Text style={[s.c2, s.thText]}>{l('Out', 'উত্তোলন')}</Text><Text style={[s.c3, s.thText]}>{l('Balance', 'ব্যালেন্স')}</Text></View>

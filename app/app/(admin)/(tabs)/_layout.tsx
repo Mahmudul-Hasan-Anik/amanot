@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Tabs } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,114 +7,128 @@ import { colors } from '../../../src/theme/colors';
 import { typography } from '../../../src/theme/typography';
 import { useLanguage } from '../../../src/i18n/useLanguage';
 import { NewEntrySheet } from '../../../src/components/NewEntrySheet';
+import { useAuthStore } from '../../../src/features/auth/authStore';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+function tabIcon(active: IconName, inactive: IconName) {
+  return ({ focused, color }: { focused: boolean; color: ColorValue }) => (
+    <Ionicons name={focused ? active : inactive} size={22} color={color} accessible={false} />
+  );
+}
 
 export default function TabLayout() {
   const { l } = useLanguage();
-  const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, 8);
+  const viewer = useAuthStore(s => s.actualRole === 'committee_viewer');
+  const bottomPadding = Math.max(useSafeAreaInsets().bottom, 8);
   const [sheet, setSheet] = useState(false);
-
-  const renderIcon = (name: keyof typeof Ionicons.glyphMap, nameOutline: keyof typeof Ionicons.glyphMap, focused: boolean, color: any) => (
-    <View style={focused ? styles.activePill : styles.inactivePill}>
-      <Ionicons name={focused ? name : nameOutline} size={20} color={focused ? colors.primary : color} />
-    </View>
-  );
+  const newEntryLabel = l('New entry', 'নতুন এন্ট্রি');
 
   return (
     <>
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarButton: ({ children, style, onPress, onLongPress, accessibilityLabel, accessibilityState, 'aria-selected': selected, testID }) => (
-          <Pressable
-            style={style}
-            onPress={onPress}
-            onLongPress={onLongPress}
-            accessibilityRole="tab"
-            accessibilityLabel={accessibilityLabel}
-            accessibilityState={{ ...accessibilityState, selected: selected === true }}
-            testID={testID}
-          >{children}</Pressable>
-        ),
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textSecondary,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.borderLight,
-          borderTopWidth: 1,
-          height: 56 + bottomPadding,
-          paddingBottom: bottomPadding,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: {
-          fontFamily: 'HindSiliguri-Medium',
-          fontSize: typography.size.caption,
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: l('Home', 'হোম'),
-          tabBarIcon: ({ color, focused }) => renderIcon('home', 'home-outline', focused, color),
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.textSecondary,
+          tabBarLabelPosition: 'below-icon',
+          tabBarStyle: [styles.bar, { height: 62 + bottomPadding, paddingBottom: bottomPadding }],
+          tabBarLabelStyle: styles.label,
+          tabBarButton: ({ children, style, onPress, onLongPress, accessibilityLabel, accessibilityState, 'aria-selected': ariaSelected, testID }) => {
+            const selected = ariaSelected ?? accessibilityState?.selected ?? false;
+            return (
+              <Pressable
+                style={[style, styles.slot]}
+                onPress={onPress}
+                onLongPress={onLongPress}
+                accessibilityRole="tab"
+                accessibilityLabel={accessibilityLabel}
+                accessibilityState={{ ...accessibilityState, selected }}
+                aria-selected={selected}
+                testID={testID}
+              >
+                {({ pressed }) => (
+                  <View style={[styles.tile, selected && styles.selected, pressed && styles.pressed]}>
+                    {children}
+                  </View>
+                )}
+              </Pressable>
+            );
+          },
         }}
-      />
-      <Tabs.Screen
-        name="members"
-        options={{
-          title: l('Members', 'সদস্য'),
-          tabBarIcon: ({ color, focused }) => renderIcon('people', 'people-outline', focused, color),
-        }}
-      />
-      {/* Savings are voluntary: the monthly collection tab is replaced by the New entry button. */}
-      <Tabs.Screen name="collection" options={{ href: null }} />
-      <Tabs.Screen
-        name="new"
-        options={{
-          title: l('New', 'নতুন'),
-          tabBarAccessibilityLabel: l('New entry', 'নতুন এন্ট্রি'),
-          tabBarButton: ({ style }) => (
-            <Pressable style={[style, styles.plusWrap]} onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel={l('New entry', 'নতুন এন্ট্রি')} testID="tab-new-entry">
-              <View style={styles.plus}><Ionicons name="add" size={28} color={colors.textWhite} /></View>
-            </Pressable>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="projects"
-        options={{
-          title: l('Investments', 'বিনিয়োগ'),
-          tabBarIcon: ({ color, focused }) => renderIcon('business', 'business-outline', focused, color),
-        }}
-      />
-      <Tabs.Screen
-        name="more"
-        options={{
-          title: l('More', 'আরও'),
-          tabBarIcon: ({ color, focused }) => renderIcon('grid', 'grid-outline', focused, color),
-        }}
-      />
-    </Tabs>
-    <NewEntrySheet visible={sheet} onClose={() => setSheet(false)} />
+      >
+        <Tabs.Screen name="index" options={{ title: l('Home', 'হোম'), tabBarIcon: tabIcon('home', 'home-outline') }} />
+        <Tabs.Screen name="members" options={{ title: l('Members', 'সদস্য'), tabBarIcon: tabIcon('people', 'people-outline') }} />
+        <Tabs.Screen name="collection" options={{ href: null }} />
+        <Tabs.Screen
+          name="new"
+          options={viewer ? { href: null } : {
+            title: l('New', 'নতুন'),
+            tabBarAccessibilityLabel: newEntryLabel,
+            tabBarButton: ({ style }) => (
+              <Pressable
+                style={[style, styles.slot]}
+                onPress={() => setSheet(true)}
+                accessibilityRole="button"
+                accessibilityLabel={newEntryLabel}
+                testID="tab-new-entry"
+              >
+                {({ pressed }) => (
+                  <View style={[styles.tile, pressed && styles.pressed]}>
+                    <View style={styles.plus}>
+                      <Ionicons name="add" size={24} color={colors.textWhite} accessible={false} />
+                    </View>
+                    <Text numberOfLines={1} style={[styles.label, styles.newLabel]}>{newEntryLabel}</Text>
+                  </View>
+                )}
+              </Pressable>
+            ),
+          }}
+        />
+        <Tabs.Screen name="projects" options={{ title: l('Investments', 'বিনিয়োগ'), tabBarIcon: tabIcon('briefcase', 'briefcase-outline') }} />
+        <Tabs.Screen name="more" options={{ title: l('More', 'আরও'), tabBarIcon: tabIcon('grid', 'grid-outline') }} />
+      </Tabs>
+      {!viewer && <NewEntrySheet visible={sheet} onClose={() => setSheet(false)} />}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  plusWrap: { alignItems: 'center', justifyContent: 'center' },
-  plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: -14, shadowColor: colors.primary, shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
-  activePill: {
-    backgroundColor: colors.primarySoft,
-    width: 48,
-    height: 28,
-    borderRadius: 14,
+  bar: {
+    backgroundColor: colors.surface,
+    borderTopColor: colors.borderLight,
+    borderTopWidth: 1,
+    paddingTop: 6,
+  },
+  slot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: 3,
+  },
+  tile: {
+    width: '100%',
+    maxWidth: 124,
+    height: 52,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  selected: { backgroundColor: colors.primarySoft },
+  pressed: { opacity: 0.7 },
+  plus: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inactivePill: {
-    width: 48,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
+  label: {
+    fontFamily: typography.fontFamily.semiBold,
+    fontSize: typography.size.caption,
+    lineHeight: typography.lineHeight.caption,
   },
+  newLabel: { color: colors.primary },
 });

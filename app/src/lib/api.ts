@@ -126,7 +126,7 @@ export function mapTransaction(r: any): Transaction {
     principalPart: r.principal_part == null ? undefined : num(r.principal_part),
     profitPart: r.profit_part == null ? undefined : num(r.profit_part),
     investmentReversal: r.investment_reversal || false,
-    investmentDisbursement: r.type==='transfer' && !!r.project_id && r.party_code==='INV',
+    investmentDisbursement: r.type==='transfer' && !!r.project_id && ['INV','INV-ADJ-OUT'].includes(r.party_code),
     investmentPaymentReversed: r.investment_payment_reversed || false,
     voided: r.voided || false,
     reversesTransactionId: r.reverses_transaction_id || undefined,
@@ -600,6 +600,19 @@ export async function signOut() {
 // ---------------------------------------------------------------------------
 
 const rpc = async (fn: string, args: Record<string, any> = {}) => unwrap(await supabase.rpc(fn, args));
+
+export type ProfitAccount = {
+  year: number; periodStart: string; periodEnd: string; closed: boolean;
+  gross: number; otherIncome: number; expenses: number; net: number;
+  paid: number; profitBalance: number; available: number;
+};
+export async function fetchProfitAccount(year?: number): Promise<ProfitAccount> {
+  const result = await supabase.rpc('get_profit_account', { p_year: year ?? null });
+  if (result.error?.code === 'PGRST202') throw new Error('Profit account backend update required');
+  return unwrap(result);
+}
+export const withdrawYearProfit = (id: string, year: number, method: string, expected: number) =>
+  rpc('withdraw_year_profit', { p_id: id, p_year: year, p_method: method, p_expected: expected });
 
 let memberDetailsWriteReady=false;
 let voluntarySchemaReady=false;

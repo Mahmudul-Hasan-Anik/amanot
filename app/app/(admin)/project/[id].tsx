@@ -29,6 +29,8 @@ import {isSupabaseConfigured} from '../../../src/lib/supabase';
 import { uuid } from '../../../src/lib/api';
 import InvestmentDetail from '../../../src/screens/InvestmentDetail';
 import { showToast } from '../../../src/components/Toast';
+import { useCashAccounts } from '../../../src/hooks/useCashAccounts';
+import { NewInvestment, parseInvestmentAmount, roundMoney } from '../../../src/lib/investment';
 
 export default function ProjectDetailScreen() {
   const router = useRouter();
@@ -58,15 +60,25 @@ export default function ProjectDetailScreen() {
   // A new request id whenever the expense details change; a retry of the same details reuses it.
   React.useEffect(() => { expenseOpId.current = ''; }, [expenseAmount, expenseNote, expenseSource]);
   const role = useAuthStore((st) => st.actualRole);
+  const accounts = useCashAccounts();
   const canEditDocs = ['admin', 'super_admin', 'cashier'].includes(role || '');
   const [showMenu, setShowMenu] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [principalInput, setPrincipalInput] = useState('');
+  const [previousPrincipal, setPreviousPrincipal] = useState(0);
+  const [correctionMethod, setCorrectionMethod] = useState<NewInvestment['paymentMethod']>();
   const [editForm, setEditForm] = useState({ name: '', type: '', location: '', manager: '', status: 'ongoing' as 'ongoing' | 'delayed' | 'completed', startDate: '', expectedEnd: '' });
+  const canCorrectPrincipal = (role === 'admin' || role === 'super_admin') && !!project && project.returnedAmount === 0 && project.status !== 'completed';
+  const revisedPrincipal = parseInvestmentAmount(principalInput);
+  const principalChanged = canCorrectPrincipal && revisedPrincipal !== previousPrincipal;
   const setField = (k: keyof typeof editForm, v: string) => setEditForm((f) => ({ ...f, [k]: v }));
 
   const openEdit = () => {
     if (!project) return;
+    setPrincipalInput(String(project.investedAmount));
+    setPreviousPrincipal(project.investedAmount);
+    setCorrectionMethod(undefined);
     setEditForm({
       name: project.name || '',
       type: project.type || '',
@@ -85,9 +97,15 @@ export default function ProjectDetailScreen() {
       Alert.alert(l('Error', 'ত্রুটি'), l('Please enter the investment name.', 'অনুগ্রহ করে বিনিয়োগের নাম লিখুন।'));
       return;
     }
+    if (principalChanged && (!Number.isFinite(revisedPrincipal) || revisedPrincipal <= 0 || !correctionMethod || editForm.status === 'completed')) {
+      Alert.alert(l('Check the principal correction', 'মূলধন সংশোধন যাচাই করুন'), l('Enter a valid principal and select the cash account for the adjustment. The investment must be open.', 'সঠিক মূলধন লিখে সমন্বয়ের হিসাব বাছুন। বিনিয়োগটি চলমান থাকতে হবে।'));
+      return;
+    }
     setSavingEdit(true);
     try {
-      await updateProject(project.id, editForm);
+      await updateProject(project.id, principalChanged
+        ? { ...editForm, revisedPrincipal, previousPrincipal, correctionMethod }
+        : editForm);
       setShowEditModal(false);
       showToast(l('Investment details updated.', 'বিনিয়োগের বিবরণ হালনাগাদ হয়েছে।'));
     } catch (e: any) {
@@ -349,7 +367,7 @@ export default function ProjectDetailScreen() {
       </ScrollView>
 
       {/* Bottom Fixed Dual Action Buttons */}
-      <View style={styles.bottomBar}>
+      {role !== 'committee_viewer' && <View style={styles.bottomBar}>
         <TouchableOpacity
           style={styles.expenseBtn}
           onPress={() => setShowExpenseModal(true)}
@@ -367,7 +385,7 @@ export default function ProjectDetailScreen() {
           <Ionicons name="arrow-down-outline" size={18} color={colors.surface} />
           <Text style={styles.incomeBtnText}>{l('Record Income/Return', 'আয়/ফেরত লিখুন')}</Text>
         </TouchableOpacity>
-      </View>
+      </View>}
 
       {/* Record Return / Income Modal */}
       <AppModal
@@ -499,9 +517,24 @@ export default function ProjectDetailScreen() {
       >
         <View style={styles.modalContent}>
           <Text style={styles.modalProjectName}>{l('Edit Investment', 'বিনিয়োগ সম্পাদনা')}</Text>
-          <Text style={styles.modalProjectSub}>
-            {l('Amounts change only through income/expense entries.', 'টাকার পরিমাণ শুধু আয়/খরচ এন্ট্রির মাধ্যমে বদলায়।')}
-          </Text>
+          {canCorrectPrincipal && <>
+            <Text style={styles.inputTitle}>{l('Invested principal', 'বিনিয়োগের মূলধন')}</Text>
+            <TextInput style={styles.modalNoteInput} value={principalInput} onChangeText={setPrincipalInput} editable={!savingEdit} keyboardType="decimal-pad"
+              accessibilityLabel={l('Invested principal', 'বিনিয়োগের মূলধন')} />
+            {principalChanged && Number.isFinite(revisedPrincipal) && <>
+              <Text style={styles.modalProjectSub}>{l('Principal change', 'মূলধন পরিবর্তন')} · {formatMoney(roundMoney(revisedPrincipal - previousPrincipal))}</Text>
+              <Text style={styles.inputTitle}>{l('Account for the adjustment', 'সমন্বয়ের হিসাব')}</Text>
+              <View style={[styles.sourceToggleRow, { flexWrap: 'wrap' }]}>{accounts
+                .filter(a => ['cashier', 'bank', 'bkash', 'nagad'].includes(a.type || ''))
+                .map(a => {
+                  const method = (a.type === 'cashier' ? 'cash' : a.type) as NewInvestment['paymentMethod'];
+                  return <TouchableOpacity key={a.id} disabled={savingEdit} accessibilityRole="radio" accessibilityState={{ checked: correctionMethod === method }}
+                    style={[styles.sourceToggleBtn, correctionMethod === method && styles.sourceToggleBtnActive]} onPress={() => setCorrectionMethod(method)}>
+                    <Text style={styles.sourceToggleText}>{a.name}</Text>
+                  </TouchableOpacity>;
+                })}</View>
+            </>}
+          </>}
 
           <Text style={styles.inputTitle}>{l('Name', 'নাম')}</Text>
           <TextInput style={styles.modalNoteInput} value={editForm.name} onChangeText={(v) => setField('name', v)} editable={!savingEdit} placeholderTextColor={colors.textSecondary} />
@@ -546,9 +579,9 @@ export default function ProjectDetailScreen() {
         title={projectTitle}
         onClose={() => setShowMenu(false)}
         actions={[
-          { text: l('Edit investment', 'বিনিয়োগ সম্পাদনা'), onPress: openEdit },
+          ...(role !== 'committee_viewer' ? [{ text: l('Edit investment', 'বিনিয়োগ সম্পাদনা'), onPress: openEdit },
           { text: l('Record Income/Return', 'আয়/ফেরত লিখুন'), onPress: () => setShowIncomeModal(true) },
-          { text: l('Record Expense', 'খরচ লিখুন'), onPress: () => setShowExpenseModal(true) },
+          { text: l('Record Expense', 'খরচ লিখুন'), onPress: () => setShowExpenseModal(true) }] : []),
           { text: l('View all transactions', 'সব লেনদেন দেখুন'), onPress: () => router.push(`/(admin)/ledger?projectId=${project!.id}` as any) },
         ]}
       />

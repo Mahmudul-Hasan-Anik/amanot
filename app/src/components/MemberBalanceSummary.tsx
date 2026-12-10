@@ -11,7 +11,7 @@ export function MemberBalanceSummary({member,requests,showProfit=true}:{member:M
  const rows:[[string,string],number][]=showProfit?[
   [['Deposited','মোট জমা'],b.paidIn],[['Withdrawn','মোট উত্তোলন'],b.withdrawn],[['Profit','মুনাফা'],b.profit],
  ]:[[['Deposited','মোট জমা'],b.paidIn],[['Withdrawn','মোট উত্তোলন'],b.withdrawn]];
- const balance=showProfit?b.balance:Math.max(0,Math.round((b.paidIn-b.withdrawn)*100)/100);
+ const balance=b.principal;
  return <View style={st.hero}>
   <Text style={st.label}>{l('Savings now','এখন সঞ্চয়')}</Text>
   <Text style={st.value}>{money(balance)}</Text>

@@ -26,6 +26,7 @@ const ROLES: { key: string; en: string; bn: string; descEn: string; descBn: stri
   { key: 'admin', en: 'Admin', bn: 'অ্যাডমিন', descEn: 'Approve expenses, reset PIN, settings', descBn: 'খরচ অনুমোদন, পিন রিসেট, সেটিংস', title: 'কমিটি সদস্য' },
   { key: 'cashier', en: 'Cashier', bn: 'কোষাধ্যক্ষ', descEn: 'Deposits, expenses (needs approval)', descBn: 'জমা ও খরচ এন্ট্রি (অনুমোদন লাগে)', title: 'কোষাধ্যক্ষ' },
   { key: 'field_worker', en: 'Field Worker', bn: 'মাঠকর্মী', descEn: 'Collect deposits', descBn: 'কিস্তি আদায়', title: 'মাঠকর্মী' },
+  { key: 'committee_viewer', en: 'Committee · View only', bn: 'কমিটি · শুধু দেখবেন', descEn: 'View all society screens and records', descBn: 'সমিতির সব স্ক্রিন ও রেকর্ড দেখতে পারবেন', title: 'কমিটি · শুধু দেখবেন' },
   { key: 'member', en: 'Member', bn: 'সাধারণ সদস্য', descEn: 'Sees own account only', descBn: 'শুধু নিজের হিসাব দেখবেন', title: 'সাধারণ সদস্য' },
 ];
 

@@ -23,6 +23,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSomitiStore, REMOTE } from '../../src/store/somitiStore';
+import { useAuthStore } from '../../src/features/auth/authStore';
 import { useLedgerPage } from '../../src/hooks/useLedgerPage';
 import { monthRange } from '../../src/lib/ledger';
 import { buildReportForExport, exportReport } from '../../src/utils/reportExport';
@@ -75,6 +76,7 @@ const accountLabel = (account: CashAccount, bn: boolean) => (({bank:bn?'ব্�
 
 export default function FinanceScreen() {
   const router = useRouter();
+  const viewer = useAuthStore(s => s.actualRole === 'committee_viewer');
   const somitiInfo=useSomitiStore(s=>s.somitiInfo);
   const cashAccounts=useSomitiStore(s=>s.cashAccounts);
   const expenses=useSomitiStore(s=>s.expenses);
@@ -267,7 +269,7 @@ export default function FinanceScreen() {
         {/* Section: হিসাবসমূহ (Accounts) */}
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>{l('Accounts', 'হিসাবসমূহ')}</Text>
-          <TouchableOpacity
+          {!viewer && <><TouchableOpacity
             onPress={() => setShowTransferModal(true)}
             activeOpacity={0.7}
           >
@@ -275,7 +277,7 @@ export default function FinanceScreen() {
           </TouchableOpacity>
           <TouchableOpacity onPress={() => router.push('/(admin)/fund/new' as any)} activeOpacity={0.7}>
             <Text style={styles.transferLink}>{l('+ Add money', '+ টাকা যোগ')}</Text>
-          </TouchableOpacity>
+          </TouchableOpacity></>}
         </View>
 
         {/* Accounts Card */}

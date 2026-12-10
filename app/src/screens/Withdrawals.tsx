@@ -14,7 +14,7 @@ import { useLanguage } from '../i18n/useLanguage';
 import { Withdrawal, WithdrawalMethod } from '../lib/withdrawal';
 import { MemberPicker } from '../components/MemberPicker';
 import { Avatar } from '../components/Avatar';
-import { isoToday, parseInvestmentAmount } from '../lib/investment';
+import { isoToday, parseInvestmentAmount, roundMoney } from '../lib/investment';
 import { uuid, fetchTransactionByReference } from '../lib/api';
 import { exportReport } from '../utils/reportExport';
 import { receiptText, sendOnWhatsApp } from '../utils/whatsappReceipt';
@@ -41,7 +41,7 @@ export default function Withdrawals({memberView=false}:{memberView?:boolean}){
  const own=rows.filter(r=>!memberView||r.member_id===current?.id);
  const visible=own.filter(r=>(!params.memberId||r.member_id===params.memberId)&&(!params.requestId||r.id===params.requestId||r.reversal_transaction_id===params.requestId)&&(memberView?['paid','reversed'].includes(r.status):!['rejected','cancelled'].includes(r.status)));
  const member=members.find(m=>m.id===memberId);
- const savings=member?.totalDeposit||0;
+ const savings=member?Math.max(0,roundMoney(member.totalDeposit-(member.profitBalance||0))):0;
  const account=accounts.find(a=>a.type===(method==='cash'?'cashier':method));
  const methods:[WithdrawalMethod,string][]=[['cash',l('Cash','হাতে নগদ')],['bank',l('Bank','ব্যাংক')],['bkash','bKash'],['nagad',l('Nagad','নগদ')]];
  const status=(v:Withdrawal['status'])=>({submitted:l('Old request · not paid','পুরনো আবেদন · টাকা দেওয়া হয়নি'),approved:l('Old request · not paid','পুরনো আবেদন · টাকা দেওয়া হয়নি'),rejected:l('Rejected','প্রত্যাখ্যাত'),cancelled:l('Cancelled','বাতিল'),paid:l('Paid','টাকা দেওয়া হয়েছে'),reversed:l('Cancelled · savings restored','বাতিল · সঞ্চয় ফেরত')}[v]);
@@ -147,7 +147,7 @@ export default function Withdrawals({memberView=false}:{memberView?:boolean}){
     <View style={styles.actions}><Button title={l('Back','ফিরুন')} variant="outline" disabled={busy} onPress={close}/><Button title={modal==='reverse'?l('Cancel entry','বাতিল করুন'):l('Save','সংরক্ষণ করুন')} variant={modal==='reverse'?'danger':'primary'} loading={busy} onPress={save}/></View>
    </View></KeyboardAvoidingView>
   </Modal>
-  <MemberPicker visible={picker==='member'} members={members.filter(m=>m.totalDeposit>0)} value={memberId} onSelect={value=>{setMemberId(value);setError('');}} onClose={()=>setPicker('')}/>
+  <MemberPicker visible={picker==='member'} members={members.filter(m=>m.totalDeposit>(m.profitBalance||0))} value={memberId} onSelect={value=>{setMemberId(value);setError('');}} onClose={()=>setPicker('')}/>
   <SelectModal visible={picker==='method'} title={l('Paid from','কোন হিসাব থেকে')} value={method} options={methods.map(([value,label])=>({value,label:`${accounts.find(a=>a.type===(value==='cash'?'cashier':value))?.name||label} · ${money(accounts.find(a=>a.type===(value==='cash'?'cashier':value))?.amount||0)}`}))}
    onSelect={value=>{setMethod(value as WithdrawalMethod);setError('');}} onClose={()=>setPicker('')}/>
  </Page>;

@@ -10,7 +10,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import * as api from '../lib/api';
 import { smsGateway } from '../services/smsGateway';
 import { LedgerSummary, emptyLedgerSummary } from '../lib/ledger';
-import { validateNewInvestment, contractAmounts, investmentAllocation, roundMoney, investmentEnd, canRenewInvestment, isoToday, monthDate, RenewalRequest } from '../lib/investment';
+import { validateNewInvestment, contractAmounts, investmentAllocation, roundMoney, investmentEnd, canRenewInvestment, isoToday, monthDate, NewInvestment, RenewalRequest } from '../lib/investment';
 
 function demoAccount(accounts:CashAccount[],method:string){return accounts.find(a=>a.type===(method==='cash'?'cashier':method));}
 export function fundLabel(category:api.FundCategory){return category==='opening'?'প্রারম্ভিক ব্যালেন্স':category==='capital'?'মূলধন / অনুদান':'অন্যান্য আয়';}
@@ -136,7 +136,7 @@ export interface SomitiState {
   deleteNotice: (id: string) => Promise<void>;
   setMemberRole: (memberId: string, role: string, title?: string) => Promise<void>;
   addProject: (data: { name: string; type: string; location?: string; manager?: string; investedAmount: number; startDate?: string; expectedEnd?: string; paymentSource?: 'bank' | 'cash' | 'bkash' }) => Promise<void>;
-  updateProject: (id: string, data: { name: string; type: string; location: string; manager: string; status: Project['status']; startDate: string; expectedEnd: string }) => Promise<void>;
+  updateProject: (id: string, data: { name: string; type: string; location: string; manager: string; status: Project['status']; startDate: string; expectedEnd: string; revisedPrincipal?: number; previousPrincipal?: number; correctionMethod?: NewInvestment['paymentMethod'] }) => Promise<void>;
 
   // Master data
   somitiInfo: typeof mockSomitiInfo;
@@ -342,7 +342,8 @@ export const useSomitiStore = create<SomitiState>()(
         if(REMOTE){await api.recordWithdrawal({...p,reference:p.reference||'',note:p.note||''});await get().syncFromServer();return;}
         if(get().withdrawalRequests.some(r=>r.id===p.id))return;
         const m=get().members.find(x=>x.id===p.memberId);if(!m)throw new Error('সদস্য পাওয়া যায়নি');
-        if(p.amount>m.totalDeposit)throw new Error(`সদস্যের সঞ্চয়ে এত টাকা নেই (আছে ৳${m.totalDeposit})`);
+        const principal=roundMoney(m.totalDeposit-(m.profitBalance||0));
+        if(p.amount>principal)throw new Error(`সদস্যের মূল সঞ্চয়ে এত টাকা নেই (আছে ৳${principal})`);
         const account=demoAccount(get().cashAccounts,p.method);if(!account||account.amount<p.amount)throw new Error('নির্বাচিত হিসাবে পর্যাপ্ত টাকা নেই');
         const tx:Transaction={id:p.id,receiptNo:String(Date.now()),memberId:m.id,memberName:m.name,memberCode:m.code,amount:p.amount,type:'withdrawal',paymentMethod:p.method,date:api.bnDate(p.date),dateISO:p.date,createdAt:new Date().toISOString(),trxId:p.reference,note:p.note?.trim()||'সঞ্চয় ফেরত'};
         const cashAccounts=get().cashAccounts.map(a=>a.id===account.id?{...a,amount:roundMoney(a.amount-p.amount)}:a),cashAndBank=cashAccounts.reduce((s,a)=>s+a.amount,0);
@@ -530,7 +531,21 @@ export const useSomitiStore = create<SomitiState>()(
         const clean={...data,name:data.name.trim(),type:data.type.trim(),location:data.location.trim(),manager:data.manager.trim(),startDate:data.startDate.trim(),expectedEnd:data.expectedEnd.trim()};
         if(!clean.name)throw new Error('বিনিয়োগের নাম লিখুন');
         if (REMOTE) { await api.upsertProject({ ...clean, id }); await get().syncFromServer(); return; }
-        set({ projects: get().projects.map(p=>p.id===id?{...p,...clean}:p), dataVersion: get().dataVersion+1 });
+        const { revisedPrincipal, previousPrincipal, correctionMethod, ...details } = clean;
+        let cashAccounts = get().cashAccounts;
+        const principal = revisedPrincipal ?? target.investedAmount;
+        if (principal !== target.investedAmount) {
+          if (previousPrincipal !== target.investedAmount || !Number.isFinite(principal) || principal <= 0 || roundMoney(principal) !== principal
+            || target.returnedAmount !== 0 || target.status === 'completed' || details.status === 'completed' || !correctionMethod) {
+            throw new Error('মূলধন সংশোধনের তথ্য সঠিক নয়');
+          }
+          const account = demoAccount(cashAccounts, correctionMethod);
+          const delta = roundMoney(principal - target.investedAmount);
+          if (!account || account.amount < delta) throw new Error('নির্বাচিত হিসাবে পর্যাপ্ত টাকা নেই');
+          cashAccounts = cashAccounts.map(a => a.id === account.id ? { ...a, amount: roundMoney(a.amount - delta) } : a);
+        }
+        const remainingAmount = principal === target.investedAmount ? target.remainingAmount : principal;
+        set({ cashAccounts, projects: get().projects.map(p=>p.id===id?{...p,...details,investedAmount:principal,remainingAmount}:p), dataVersion: get().dataVersion+1 });
       },
       addProject: async (data) => {
         if (!data.name.trim() || !Number.isFinite(data.investedAmount) || data.investedAmount<0) throw new Error('প্রজেক্টের তথ্য সঠিক নয়');

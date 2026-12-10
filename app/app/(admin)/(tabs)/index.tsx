@@ -13,6 +13,9 @@ import { investmentSchedule, isoToday, roundMoney } from '../../../src/lib/inves
 import { signedTransactionAmount } from '../../../src/lib/ledger';
 import { EntryRow, EntryActions } from '../../../src/components/EntryActions';
 import { formatHumanDate } from '../../../src/components/DateField';
+import { useAuthStore } from '../../../src/features/auth/authStore';
+import { useRemoteQuery } from '../../../src/hooks/useRemoteQuery';
+import { fetchProfitAccount } from '../../../src/lib/api';
 
 /** Days until the society's year closes (fiscal year, default July–June). */
 function yearEnd(startMonth: number, today = isoToday()) {
@@ -28,6 +31,9 @@ function yearEnd(startMonth: number, today = isoToday()) {
 /** Home = what needs doing today. One total, a task list, then the latest entries. */
 export default function HomeDashboardScreen() {
   const router = useRouter();
+  const viewer = useAuthStore(s => s.actualRole === 'committee_viewer');
+  const profitQuery = useRemoteQuery('profit-account:current', () => fetchProfitAccount());
+  const profit = profitQuery.data;
   const somitiInfo = useSomitiStore(s => s.somitiInfo);
   const members = useSomitiStore(s => s.members);
   const projects = useSomitiStore(s => s.projects);
@@ -54,7 +60,7 @@ export default function HomeDashboardScreen() {
   const tasks: { key: string; dot: string; warn?: boolean; title: string; sub: string; href: string }[] = [];
   if (overdue.length) tasks.push({ key: 'due', dot: formatNum(overdue.length), warn: true, title: l(`${formatNum(overdue.length)} people have overdue installments`, `${formatNum(overdue.length)} জনের কিস্তি মেয়াদ পার`), sub: l(`Total ${formatMoney(overdueAmount)} · send a reminder`, `মোট ${formatMoney(overdueAmount)} · রিমাইন্ডার পাঠান`), href: '/(admin)/due' });
   if (legacyPending) tasks.push({ key: 'legacy', dot: formatNum(legacyPending), warn: true, title: l('Older requests to close', 'পুরনো আবেদন শেষ করা বাকি'), sub: l('Made before approvals moved outside the app', 'অনুমোদন অ্যাপের বাইরে নেওয়ার আগের আবেদন'), href: '/(admin)/approvals' });
-  if (fy.days >= 0 && fy.days <= 90) tasks.push({ key: 'fy', dot: formatNum(fy.days), title: l(`${formatNum(fy.days)} days to year end`, `বছর শেষ হতে ${formatNum(fy.days)} দিন`), sub: l(`${formatHumanDate(fy.iso, false)} · check the profit draft`, `${formatHumanDate(fy.iso, true)} · মুনাফা বণ্টনের খসড়া দেখুন`), href: '/(admin)/distribution' });
+  if (fy.days >= 0 && fy.days <= 90) tasks.push({ key: 'fy', dot: formatNum(fy.days), title: l(`${formatNum(fy.days)} days to year end`, `বছর শেষ হতে ${formatNum(fy.days)} দিন`), sub: l(`${formatHumanDate(fy.iso, false)} · view the profit account`, `${formatHumanDate(fy.iso, true)} · মুনাফার হিসাব দেখুন`), href: '/(admin)/profit-account' });
   tasks.push({ key: 'today', dot: formatNum(todays.length), title: l(`${formatNum(todays.length)} entries today`, `আজ ${formatNum(todays.length)}টা এন্ট্রি`), sub: [l(`Deposits ${formatMoney(sumOf('deposit'))}`, `জমা ${formatMoney(sumOf('deposit'))}`), sumOf('expense') ? l(`Expenses ${formatMoney(sumOf('expense'))}`, `খরচ ${formatMoney(sumOf('expense'))}`) : '', cash ? l(`Cash in hand ${formatMoney(cash.amount)}`, `হাতে নগদ ${formatMoney(cash.amount)}`) : ''].filter(Boolean).join(' · '), href: '/(admin)/ledger' });
 
   tasks.push({ key: 'close', dot: '৳', title: l('Day close: count the cash', 'দিন শেষের হিসাব মেলান'), sub: l('Count cash in hand and match it with the app', 'হাতের টাকা গুনে অ্যাপের সাথে মেলান'), href: '/(admin)/day-close' });
@@ -64,7 +70,9 @@ export default function HomeDashboardScreen() {
   const monthIn = monthTx.length ? roundMoney(monthTx.reduce((s, t) => s + Math.max(0, signedTransactionAmount(t)), 0)) : (somitiInfo.monthlyIncome || 0);
   const monthOut = monthTx.length ? roundMoney(monthTx.reduce((s, t) => s + Math.max(0, -signedTransactionAmount(t)), 0)) : (somitiInfo.monthlyExpense || 0);
   const monthNet = roundMoney(monthIn - monthOut);
-  const total = cashAndBank + invested;
+  const reservedProfit = Math.max(0, profit?.profitBalance ?? 0);
+  const liquidCapital = roundMoney(cashAndBank - reservedProfit);
+  const total = roundMoney(liquidCapital + invested);
   const investedPct = total > 0 ? Math.min(100, Math.round((invested / total) * 100)) : 0;
   const activeCount = projects.filter(p => p.status !== 'completed').length;
   const quick: [keyof typeof Ionicons.glyphMap, string, string][] = [
@@ -95,8 +103,8 @@ export default function HomeDashboardScreen() {
 
         <Pressable accessibilityRole="button" onPress={() => router.push('/(admin)/finance')} style={({ pressed }) => [styles.hero, pressed && { opacity: 0.95 }]}>
           <View style={styles.heroTop}>
-            <Text style={styles.heroTitle}>{l('Total fund', 'মোট তহবিল')}</Text>
-            {monthNet !== 0 && <View style={styles.pill}>
+            <Text style={styles.heroTitle}>{profit ? l('Total capital', 'মোট মূলধন') : l('Total fund', 'মোট তহবিল')}</Text>
+            {!profit && monthNet !== 0 && <View style={styles.pill}>
               <Ionicons name={monthNet < 0 ? 'arrow-down' : 'arrow-up'} size={12} color={colors.primary} />
               <Text style={styles.pillText}>{formatMoney(Math.abs(monthNet))} {l('this month', 'এ মাসে')}</Text>
             </View>}
@@ -105,16 +113,25 @@ export default function HomeDashboardScreen() {
           <View style={styles.bar}><View style={[styles.barFill, { width: `${investedPct}%` }]} /></View>
           <View style={styles.heroFoot}>
             <View style={{ flex: 1 }}><Text style={styles.heroFootLabel}>{l('Invested out', 'বিনিয়োগে আছে')}</Text><Text style={styles.heroFootValue}>{formatMoney(invested)} · {formatNum(investedPct)}%</Text></View>
-            <View style={{ flex: 1, alignItems: 'flex-end' }}><Text style={styles.heroFootLabel}>{l('Cash & bank', 'হাতে ও ব্যাংকে')}</Text><Text style={styles.heroFootValue}>{formatMoney(cashAndBank)} · {formatNum(total > 0 ? 100 - investedPct : 0)}%</Text></View>
+            <View style={{ flex: 1, alignItems: 'flex-end' }}><Text style={styles.heroFootLabel}>{profit ? l('Capital in cash & bank', 'হাতে ও ব্যাংকে মূলধন') : l('Cash & bank', 'হাতে ও ব্যাংকে')}</Text><Text style={styles.heroFootValue}>{formatMoney(liquidCapital)}</Text></View>
           </View>
         </Pressable>
 
-        <View style={styles.quickRow}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/(admin)/profit-account')} style={styles.card}>
+          <Text style={styles.cardTitle}>{l('Profit account', 'মুনাফার হিসাব')}</Text>
+          {profit ? <>
+            <Text style={styles.halfValue}>{formatMoney(profit.net)}</Text>
+            <Text style={styles.small}>{l('Net profit this fiscal year', 'এই অর্থবছরের নিট মুনাফা')}</Text>
+            <Text style={styles.small}>{l('Profit balance after withdrawals', 'উত্তোলনের পর মুনাফার ব্যালেন্স')} · {formatMoney(profit.profitBalance)}</Text>
+          </> : <Text style={styles.small}>{l('View income, expenses and withdrawals', 'আয়, খরচ ও উত্তোলন দেখুন')}</Text>}
+        </Pressable>
+
+        {!viewer && <View style={styles.quickRow}>
           {quick.map(([icon, label, href]) => <TouchableOpacity key={href} style={styles.quickBtn} accessibilityRole="button" onPress={() => router.push(href as any)} activeOpacity={0.8}>
             <View style={styles.quickCircle}><Ionicons name={icon} size={icon === 'add' ? 26 : 22} color={colors.primary} /></View>
             <Text style={styles.quickLabel} numberOfLines={1}>{label}</Text>
           </TouchableOpacity>)}
-        </View>
+        </View>}
 
         <Pressable accessibilityRole="button" onPress={() => router.push('/(admin)/ledger')} style={styles.card}>
           <Text style={[styles.cardTitle, { marginBottom: 12 }]}>{l('This month', 'এ মাসের হিসাব')}</Text>

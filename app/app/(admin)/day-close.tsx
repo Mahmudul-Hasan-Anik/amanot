@@ -13,6 +13,7 @@ import { uuid, recordCashCount, fetchCashCounts, fetchTransactionHistory, CashCo
 import { formatHumanDate } from '../../src/components/DateField';
 import { colors } from '../../src/theme/colors';
 import { typography } from '../../src/theme/typography';
+import { useAuthStore } from '../../src/features/auth/authStore';
 
 type Method = 'cash' | 'bank' | 'bkash' | 'nagad';
 
@@ -23,6 +24,7 @@ type Method = 'cash' | 'bank' | 'bkash' | 'nagad';
  */
 export default function DayCloseScreen() {
   const { l, isBengali, formatMoneyPrecise: money } = useLanguage();
+  const viewer = useAuthStore(s => s.actualRole === 'committee_viewer');
   const accounts = useCashAccounts();
   const transactions = useSomitiStore(s => s.transactions);
   const [method, setMethod] = useState<Method>('cash');
@@ -42,8 +44,10 @@ export default function DayCloseScreen() {
     return()=>{active=false;};
   },[today,revision,activityRetry]);
   const scopedRows=REMOTE?dayRows:transactions;
+  const hasAccountDetails = (t: typeof transactions[number]) => t.type !== 'transfer' || !!t.transferFrom ||
+    t.investmentDisbursement || t.investmentReversal || ['INV-ADJ-IN', 'PROFIT-PAYOUT'].includes(t.memberCode);
   const todays = scopedRows.filter(t => t.dateISO === today && t.type !== 'reversal' && !t.voided &&
-    (t.transferFrom ? t.transferFrom===account?.id || t.transferTo===account?.id : t.paymentMethod===method && (t.type!=='transfer'||t.investmentDisbursement)));
+    (t.transferFrom ? t.transferFrom===account?.id || t.transferTo===account?.id : t.paymentMethod===method && hasAccountDetails(t)));
   const movement=(t:typeof transactions[number])=>t.transferFrom ? (t.transferTo===account?.id?t.amount:-t.amount) : signedTransactionAmount(t);
   const inToday = roundMoney(todays.reduce((s, t) => s + Math.max(0, movement(t)), 0));
   const outToday = roundMoney(todays.reduce((s, t) => s + Math.max(0, -movement(t)), 0));
@@ -64,11 +68,11 @@ export default function DayCloseScreen() {
   };
   const label = (m: Method) => accounts.find(a => a.type === (m === 'cash' ? 'cashier' : m))?.name || m;
   return <Page title={l('Day close', 'দিন শেষের হিসাব')} subtitle={formatHumanDate(today, isBengali)}
-    footer={<Button title={l('Save the count', 'গোনা সংরক্ষণ করুন')} icon={<Ionicons name="checkmark-done-outline" size={18} color={colors.surface} />} loading={busy} onPress={save} />}>
+    footer={viewer ? undefined : <Button title={l('Save the count', 'গোনা সংরক্ষণ করুন')} icon={<Ionicons name="checkmark-done-outline" size={18} color={colors.surface} />} loading={busy} onPress={save} />}>
     <View style={ps.chips}>{(['cash', 'bkash', 'nagad', 'bank'] as Method[]).filter(m => accounts.some(a => a.type === (m === 'cash' ? 'cashier' : m))).map(m =>
       <Pressable key={m} accessibilityRole="radio" accessibilityState={{ checked: method === m }} onPress={() => { setMethod(m); setCounted(''); }} style={[s.chip, method === m && s.chipOn]}><Text style={[s.chipText, method === m && { color: colors.surface }]}>{label(m)}</Text></Pressable>)}</View>
     {activityError?<View><Text accessibilityRole="alert" style={s.error}>{activityError}</Text><Button variant="outline" title={l('Retry activity','লেনদেন আবার আনুন')} onPress={()=>retryActivity(n=>n+1)}/></View>:null}
-    {scopedRows.some(t=>t.type==='transfer'&&!t.investmentDisbursement&&!t.transferFrom)?<Text style={s.small}>{l('Older internal transfers without account details are excluded from daily activity. Current balances include them.','হিসাবের তথ্যবিহীন পুরোনো স্থানান্তর দৈনিক হিসাবে দেখানো হয় না। বর্তমান ব্যালেন্সে সেগুলো অন্তর্ভুক্ত।')}</Text>:null}
+    {scopedRows.some(t=>!hasAccountDetails(t))?<Text style={s.small}>{l('Older internal transfers without account details are excluded from daily activity. Current balances include them.','হিসাবের তথ্যবিহীন পুরোনো স্থানান্তর দৈনিক হিসাবে দেখানো হয় না। বর্তমান ব্যালেন্সে সেগুলো অন্তর্ভুক্ত।')}</Text>:null}
     <View style={ps.hero}>
       <Text style={ps.heroLabel}>{l('Should be in hand now', 'এখন থাকার কথা')}</Text>
       <Text style={ps.heroValue}>{money(expected)}</Text>
@@ -77,7 +81,7 @@ export default function DayCloseScreen() {
         <View style={s.heroCell}><Ionicons name="arrow-up-circle-outline" size={16} color={colors.surface} /><Text style={s.heroCellText}>{l('Out today', 'আজ গেছে')} {activityLoading||activityError?'—':money(outToday)}</Text></View>
       </View>
     </View>
-    <View style={ps.card}>
+    {!viewer && <View style={ps.card}>
       <Text style={ps.title}>{l('Count the cash', 'টাকা গুনে লিখুন')}</Text>
       <Input label={l('Cash counted', 'গুনে পেলাম ৳')} value={counted} keyboardType="decimal-pad" onChangeText={v => { setCounted(v); setError(''); }} />
       {diff !== null ? <View style={[s.diff, { backgroundColor: diff === 0 ? colors.primarySoft : colors.warningSoft }]}>
@@ -87,7 +91,7 @@ export default function DayCloseScreen() {
       </View> : null}
       {diff !== null && diff !== 0 ? <Input label={l('Note (optional)', 'নোট (ঐচ্ছিক)')} value={note} onChangeText={setNote} placeholder={l('e.g. change given to a member', 'যেমন: সদস্যকে খুচরা দেওয়া')} /> : null}
       {error ? <Text style={s.error}>{error}</Text> : null}
-    </View>
+    </View>}
     <View style={ps.card}><Text style={ps.title}>{l("Today's entries in this account", 'এই হিসাবে আজকের এন্ট্রি')}</Text>
       {todays.length ? todays.map((t, i) => { const d = entryDisplay(t, l, isBengali), v = movement(t); return <View key={t.id} style={[s.row, i > 0 && ps.divider]}><Text style={s.body} numberOfLines={1}>{d.title}</Text><Text style={[s.val, { color: v < 0 ? colors.warning : colors.primary }]}>{v < 0 ? '−' : '+'}{money(Math.abs(v))}</Text></View>; })
         : <Text style={s.small}>{l('No entries in this account today.', 'আজ এই হিসাবে কোনো এন্ট্রি নেই।')}</Text>}</View>

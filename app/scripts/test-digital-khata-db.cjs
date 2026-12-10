@@ -222,6 +222,98 @@ async function main(){
   assert.equal(Number(reversed.net_profit),0);
   assert.equal(Number((await money()).bank),balance);
  });
+ await as('postgres');
+ await load('20261210120000_capital_profit_committee.sql');
+ await as('authenticated',owner);
+ await pass('legacy investment edit records only the principal difference',async()=>{
+  const projectId=id(810);
+  await as('postgres');
+  await sql("update cash_accounts set amount=500000 where type='bank'");
+  await as('authenticated',owner);
+  await investmentRpc('create_investment',{...terms,id:projectId,principal:150000,disbursedDate:today});
+  await as('postgres');
+  await sql("alter table transactions disable trigger trg_prevent_transaction_update_delete");
+  await sql("delete from transactions where project_id=$1 and party_code='INV'",[projectId]);
+  await sql("alter table transactions enable trigger trg_prevent_transaction_update_delete");
+  await as('authenticated',owner);
+  const bank=Number((await money()).bank);
+  const revised=await investmentRpc('update_investment_contract',{id:projectId,principal:170000});
+  assert.equal(Number(revised.remaining_amount),170000);
+  assert.equal(Number((await money()).bank),bank-20000);
+  await investmentRpc('update_investment_contract',{id:projectId,principal:170000});
+  assert.equal(Number((await money()).bank),bank-20000);
+  assert.equal(Number((await one("select amount from transactions where project_id=$1 and party_code='INV-ADJ-OUT'",[projectId])).amount),20000);
+ });
+ await pass('legacy projects and tracked contracts preserve cash plus invested principal after an edit',async()=>{
+  const legacy=id(812), tracked=id(817);
+  await as('postgres');
+  const sid=(await one('select somiti_id from profiles where id=$1',[owner])).somiti_id;
+  await sql("insert into projects(id,somiti_id,name,invested_amount,remaining_amount) values($1,$2,'Legacy project',150000,150000)",[legacy,sid]);
+  await as('authenticated',owner);
+  await investmentRpc('create_investment',{...terms,id:tracked,principal:150000,disbursedDate:today});
+  const balance=Number((await money()).bank);
+  const update={id:legacy,revisedPrincipal:170000,previousPrincipal:150000,correctionMethod:'bank',name:'Legacy revised'};
+  const result=await investmentRpc('upsert_project',update);
+  await investmentRpc('upsert_project',update);
+  assert.equal(Number(result.remaining_amount),170000);
+  assert.equal(result.name,'Legacy revised');
+  assert.equal(Number((await money()).bank),balance-20000);
+  assert.equal(Number((await investmentRpc('update_investment_contract',{id:tracked,principal:170000})).remaining_amount),170000);
+  assert.equal(Number((await money()).bank),balance-40000);
+ });
+ await pass('year-end withdrawal posts net profit once and preserves principal',async()=>{
+  const fy=(await one('select fiscal_year_of($1::date)-1 fy',[today])).fy;
+  const before=(await one('select get_profit_account($1) account',[fy])).account;
+  await as('postgres');
+  const sid=(await one('select somiti_id from profiles where id=$1',[owner])).somiti_id;
+  await sql(`insert into transactions(id,somiti_id,receipt_no,party_name,party_code,date,amount,type,payment_method)
+    values($1,$2,'TEST-INCOME','Other income','FUND-INC',$3,100000,'fund','bank'),
+          ($4,$2,'TEST-EXPENSE','Operating expense','EXP',$3,1000,'expense','bank')`,[id(813),sid,before.periodEnd,id(814)]);
+  await sql("update cash_accounts set amount=amount+99000 where type='bank'");
+  await as('authenticated',owner);
+  const quote=(await one('select get_profit_account($1) account',[fy])).account;
+  assert.equal(quote.net,before.net+99000);
+  assert.equal(quote.available,quote.net);
+  const initial=await money();
+  await assert.rejects(()=>one("select withdraw_year_profit($1,$2,'bank',$3)",[id(815),fy+1,quote.available]));
+  const withdraw=()=>one("select withdraw_year_profit($1,$2,'bank',$3)",[id(815),fy,quote.available]);
+  await withdraw();
+  await withdraw();
+  await assert.rejects(()=>one("select withdraw_year_profit($1,$2,'bank',$3)",[id(816),fy,quote.available]));
+  const posted=(await one('select get_profit_account($1) account',[fy])).account;
+  assert.equal(posted.paid,quote.available);
+  assert.equal(posted.net,quote.net);
+  assert.equal(posted.available,0);
+  assert.equal(posted.profitBalance,quote.profitBalance-quote.available);
+  const after=await money();
+  assert.equal(Number(after.bank),Number(initial.bank)-quote.available);
+  assert.equal(after.savings,initial.savings);
+ });
+ await pass('savings withdrawals cannot draw from allocated profit',async()=>{
+  await as('postgres');
+  await sql('update members set total_deposit=1200,profit_balance=200 where id=$1',[m]);
+  await as('authenticated',owner);
+  await assert.rejects(()=>investmentRpc('record_withdrawal',{id:id(818),memberId:m,amount:1000.01,method:'bank',date:today}),/Insufficient savings/);
+  await investmentRpc('record_withdrawal',{id:id(818),memberId:m,amount:1000,method:'bank',date:today});
+  const left=await one('select total_deposit,profit_balance from members where id=$1',[m]);
+  assert.equal(Number(left.total_deposit),200);
+  assert.equal(Number(left.profit_balance),200);
+ });
+ await pass('committee can read staff and admin records and cannot post changes',async()=>{
+  await one("select set_member_app_role($1,'committee_viewer','Committee')",[id(90)]);
+  assert.equal((await one('select app_role from members where id=$1',[id(90)])).app_role,'committee_viewer');
+  await setRole('committee_viewer');
+  assert.ok(Number((await one('select count(*) from cash_accounts')).count)>0);
+  assert.ok(Number((await one('select count(*) from audit_logs')).count)>0);
+  await one("select get_ledger_summary($1::date,$1::date+1)",[today]);
+  await one('select get_profit_account()');
+  await one("select profit_preview_fy(fiscal_year_of($1::date),'full',0,0,0)",[today]);
+  await assert.rejects(()=>investmentRpc('upsert_project',{id:id(812),name:'Forbidden'}),{code:'42501'});
+  await assert.rejects(()=>investmentRpc('update_investment_contract',{id:id(810),principal:180000}),{code:'42501'});
+  await assert.rejects(()=>investmentRpc('submit_withdrawal',{id:id(811),memberId:m,amount:100,method:'bank'}),{code:'42501'});
+  await assert.rejects(()=>one("select withdraw_year_profit($1,2020,'bank',100)",[id(811)]),{code:'42501'});
+  await setRole('super_admin');
+ });
  console.log(checks+' digital-khata DB checks passed (disposable fixtures).');
  }finally{await db.close();}
 }

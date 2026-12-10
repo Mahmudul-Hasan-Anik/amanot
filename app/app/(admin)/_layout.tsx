@@ -1,11 +1,17 @@
 import React from 'react';
-import { Stack } from 'expo-router';
+import { Redirect, Stack, useSegments } from 'expo-router';
 import { colors } from '../../src/theme/colors';
 import { View } from 'react-native';
 import { SessionGuard } from '../../src/components/SessionGuard';
 import { SyncStatus } from '../../src/components/SyncStatus';
+import { useAuthStore } from '../../src/features/auth/authStore';
+
+const entryRoutes = ['(tabs)/new', 'member/new', 'deposit/new', 'expense/new', 'fund/new', 'investment/new', 'collect'];
 
 export default function AdminLayout() {
+  const viewer = useAuthStore(s => s.actualRole === 'committee_viewer');
+  const route = useSegments().slice(1).join('/');
+  if (viewer && entryRoutes.includes(route)) return <Redirect href="/(admin)/(tabs)" />;
   return (
     <SessionGuard staff><View style={{flex:1, width:'100%', maxWidth:1100, alignSelf:'center'}}><SyncStatus /><Stack
       screenOptions={{

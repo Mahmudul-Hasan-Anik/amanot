@@ -17,6 +17,8 @@ export function entryDisplay(t: Transaction, l: L, bengali: boolean): { title: s
   const generic = ['জমা', 'Deposit', 'সঞ্চয় ফেরত', 'Savings withdrawal', 'বিনিয়োগ প্রদান'];
   const extra = (s: string) => (s && !generic.includes(s) ? s : '');
   const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+  if (t.type === 'transfer' && t.memberCode === 'PROFIT-PAYOUT') return { title: l('Annual profit withdrawal', 'বার্ষিক মুনাফা উত্তোলন'), detail: join(note, methodName(t.paymentMethod, l)), kind: 'withdrawal' };
+  if (t.type === 'transfer' && t.memberCode === 'INV-ADJ-IN') return { title: t.memberName, detail: join(l('Investment correction refund', 'বিনিয়োগ সংশোধনের ফেরত'), methodName(t.paymentMethod, l)), kind: 'investment' };
   if (t.type === 'reversal') return { title: t.memberName, detail: join(l('Cancelled entry', 'বাতিল এন্ট্রি'), note.replace(/^বাতিল:\s*/, '')), kind: 'cancel' };
   if (t.type === 'deposit') return { title: t.memberName, detail: join(l('Deposit', 'জমা'), extra(note), methodName(t.paymentMethod, l)), kind: 'deposit' };
   if (t.type === 'withdrawal') return { title: t.memberName, detail: join(l('Savings returned', 'সঞ্চয় ফেরত'), extra(note.replace(/^Savings withdrawal:?\s*/, '')), methodName(t.paymentMethod, l)), kind: 'withdrawal' };

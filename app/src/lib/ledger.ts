@@ -9,13 +9,13 @@ export type LedgerSummary = {
 };
 export const emptyLedgerSummary:LedgerSummary={months:[],categories:[],collections:{}};
 /** Money in (+) or out (−). Cancelled entries and their reversing rows count as zero. */
-export function signedTransactionAmount(t:Pick<Transaction,'type'|'amount'|'investmentReversal'|'investmentDisbursement'>&{voided?:boolean}) {
+export function signedTransactionAmount(t:Pick<Transaction,'type'|'amount'|'investmentReversal'|'investmentDisbursement'>&{voided?:boolean;memberCode?:string}) {
  if(t.voided||t.type==='reversal')return 0;
- return t.type==='expense'||t.type==='withdrawal'||t.investmentReversal||t.investmentDisbursement?-t.amount:t.amount;
+ return t.type==='expense'||t.type==='withdrawal'||t.investmentReversal||t.investmentDisbursement||t.memberCode==='PROFIT-PAYOUT'?-t.amount:t.amount;
 }
 
 /** Keep monthly money-out auditable: refunds are not savings withdrawals. */
-export function outgoingBreakdown(rows: Array<Pick<Transaction,'type'|'amount'|'investmentReversal'|'investmentDisbursement'>&{voided?:boolean}>) {
+export function outgoingBreakdown(rows: Array<Pick<Transaction,'type'|'amount'|'investmentReversal'|'investmentDisbursement'>&{voided?:boolean;memberCode?:string}>) {
  const totals={withdrawals:0,expenses:0,investments:0,installmentRefunds:0,other:0};
  for(const t of rows){
   const amount=Math.max(0,-signedTransactionAmount(t));if(!amount)continue;

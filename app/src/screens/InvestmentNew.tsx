@@ -101,7 +101,9 @@ export default function InvestmentNew(){
       {review?<>
         <Card><Text style={styles.heading}>{fields.recipientName}</Text>
           <Text style={styles.body}>{fields.phone} · {kind==='member'?l('Society member','সমিতির সদস্য'):l('Outside person','বাইরের ব্যক্তি')}</Text>
-          {[[l('Giving now','এখন দিচ্ছেন'),formatMoney(principal)],[l('From account','কোন হিসাব থেকে'),account?.name||method],[l('Date','তারিখ'),formatHumanDate(fields.disbursedDate,isBengali)],
+          {[[c?l('Revised principal','সংশোধিত মূলধন'):l('Giving now','এখন দিচ্ছেন'),formatMoney(principal)],
+            ...(c&&c.paymentMethod===method?[[l('Change in invested principal','বিনিয়োগের মূলধন পরিবর্তন'),formatMoney(roundMoney(principal-c.principal))]]:[]),
+            [l('From account','কোন হিসাব থেকে'),account?.name||method],[l('Date','তারিখ'),formatHumanDate(fields.disbursedDate,isBengali)],
             [l('Profit','প্রফিট'),fixed?formatMoney(amounts.profit):`${formatNum(pct)}% · ${formatMoney(amounts.profit)}`],
             [retainPrincipal?l('Principal stays invested','মূলধন বিনিয়োগে থাকবে'):l('Total to get back','মোট ফেরত পাবেন'),formatMoney(retainPrincipal?principal:amounts.total)]].map(([label,value])=><View style={styles.row} key={label}><Text style={styles.body}>{label}</Text><Text style={styles.value}>{value}</Text></View>)}
           {payload().contacts.length?<Text style={styles.hint}>{l('Emergency contacts','জরুরি যোগাযোগ')}: {payload().contacts.map(x=>x.name).join(', ')}</Text>:null}

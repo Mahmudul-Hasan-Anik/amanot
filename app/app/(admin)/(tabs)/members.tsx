@@ -21,6 +21,7 @@ import { FilterChip } from '../../../src/components/FilterChip';
 import { MEMBER_CATEGORIES, compareMembersById } from '../../../src/lib/memberIdentity';
 import { Member } from '../../../src/mocks/mockData';
 import { useSomitiStore } from '../../../src/store/somitiStore';
+import { useAuthStore } from '../../../src/features/auth/authStore';
 import { useLanguage } from '../../../src/i18n/useLanguage';
 import { SelectModal } from '../../../src/components/SelectModal';
 import { toEnglishDigits } from '../../../src/lib/money';
@@ -34,7 +35,8 @@ export default function MembersScreen() {
   const { l, formatNum, formatMoney, language, isBengali } = useLanguage();
   // Latest deposit per member from the loaded khata (most recent first).
   const lastDeposit = useMemo(() => { const map = new Map<string, string>(); for (const t of transactions) if (t.type === 'deposit' && !t.voided && t.dateISO && !map.has(t.memberId)) map.set(t.memberId, t.dateISO); return map; }, [transactions]);
-  const totalSavings = useMemo(() => members.reduce((sum, m) => sum + (m.totalDeposit || 0), 0), [members]);
+  const viewer = useAuthStore(s => s.actualRole === 'committee_viewer');
+  const totalSavings = useMemo(() => members.reduce((sum, m) => sum + Math.max(0,(m.totalDeposit || 0)-(m.profitBalance || 0)), 0), [members]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterType>('all');
   const [showFilter, setShowFilter] = useState(false);
@@ -111,9 +113,9 @@ export default function MembersScreen() {
           </Text>
         </View>
         <View style={{ flex: 1 }} />
-        <TouchableOpacity style={[styles.menuBtn, { marginRight: 8 }]} accessibilityRole="button" accessibilityLabel={l('New member', 'নতুন সদস্য')} onPress={() => router.push('/(admin)/member/new')} activeOpacity={0.7}>
+        {!viewer && <TouchableOpacity style={[styles.menuBtn, { marginRight: 8 }]} accessibilityRole="button" accessibilityLabel={l('New member', 'নতুন সদস্য')} onPress={() => router.push('/(admin)/member/new')} activeOpacity={0.7}>
           <Ionicons name="person-add-outline" size={20} color={colors.primary} />
-        </TouchableOpacity>
+        </TouchableOpacity>}
 
         <TouchableOpacity style={styles.menuBtn} accessibilityRole="button" accessibilityLabel={l('Sort members', 'সদস্য সাজান')} onPress={() => setShowSort(true)} activeOpacity={0.7}>
           <Ionicons name="swap-vertical" size={20} color={colors.text} />

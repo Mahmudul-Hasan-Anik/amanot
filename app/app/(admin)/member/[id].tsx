@@ -274,14 +274,14 @@ export default function MemberProfileScreen() {
           text: l('Issue temporary PIN', 'Temporary PIN দিন'),
           onPress: handleResetPin,
         }]:[]),
-        {
+        ...(actualRole !== 'committee_viewer' ? [{
           text: l('Edit Member Info', 'সদস্যের তথ্য সংশোধন'),
           onPress: openEditModal,
         },
         {
           text: l('Update Follow-up', 'ফলো-আপ আপডেট'),
           onPress: () => setShowFollowupModal(true),
-        },
+        }] : []),
         ...(isAdminUser && member.id !== currentUser?.id
           ? [
               {
@@ -421,14 +421,14 @@ export default function MemberProfileScreen() {
         </TouchableOpacity>
         <Text style={styles.appBarTitle}>{l('Member Profile', 'সদস্য প্রোফাইল')}</Text>
         <View style={styles.appBarRight}>
-          <TouchableOpacity
+          {actualRole !== 'committee_viewer' && <TouchableOpacity
             testID="member-edit-btn"
             style={styles.iconBtn}
             onPress={openEditModal}
             activeOpacity={0.7}
           >
             <Ionicons name="pencil-outline" size={20} color={colors.text} />
-          </TouchableOpacity>
+          </TouchableOpacity>}
           <TouchableOpacity
             testID="member-more-btn"
             style={styles.iconBtn}
@@ -510,15 +510,15 @@ export default function MemberProfileScreen() {
 
         {/* Card: মোট জমা */}
         <MemberBalanceSummary member={member} requests={withdrawalRequests}/>
-        <View style={styles.entryRow}>
+        {actualRole !== 'committee_viewer' && <View style={styles.entryRow}>
           {([['add',l('Deposit','জমা নিন'),()=>router.push(`/(admin)/deposit/new?memberId=${member.id}`),true],
-            ...(member.totalDeposit>0?[['arrow-undo-outline',l('Give back','টাকা ফেরত'),()=>router.push({pathname:'/(admin)/withdrawals',params:{memberId:member.id,new:'1'}}),false]]:[]),
+            ...(member.totalDeposit>(member.profitBalance||0)?[['arrow-undo-outline',l('Give back','টাকা ফেরত'),()=>router.push({pathname:'/(admin)/withdrawals',params:{memberId:member.id,new:'1'}}),false]]:[]),
             ['trending-up-outline',l('Investment','বিনিয়োগ'),()=>router.push(`/(admin)/investment/new?memberId=${member.id}` as any),false]] as [any,string,()=>void,boolean][]).map(([icon,label,go,main])=>
             <TouchableOpacity key={label} accessibilityRole="button" onPress={go} activeOpacity={0.85} style={[styles.entryTile,main&&styles.entryTileMain]}>
               <View style={[styles.entryIcon,main&&styles.entryIconMain]}><Ionicons name={icon} size={20} color={main?colors.primary:colors.primary}/></View>
               <Text style={[styles.entryLabel,main&&{color:colors.surface}]} numberOfLines={1}>{label}</Text>
             </TouchableOpacity>)}
-        </View>
+        </View>}
         {memberInvestments.length?<Card style={styles.card}>
           <Text style={styles.cardSmallTitle}>{l('Investments taken','নেওয়া বিনিয়োগ')}</Text>
           {memberInvestments.map(({p,outstanding,overdue})=><TouchableOpacity key={p.id} activeOpacity={0.7} onPress={()=>router.push(`/(admin)/project/${p.id}` as any)} style={styles.txnRow}>

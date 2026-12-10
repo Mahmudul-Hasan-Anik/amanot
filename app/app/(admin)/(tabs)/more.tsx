@@ -25,8 +25,9 @@ export default function MoreScreen() {
   const pendingCount = useSomitiStore(s => s.approvals.length+s.investmentProposals.filter(p=>['submitted','approved'].includes(p.status)).length+s.withdrawalRequests.filter(r=>['submitted','approved'].includes(r.status)).length);
 
   const role = useAuthStore(st => st.actualRole);
-  const admin = role === 'admin' || role === 'super_admin';
-  const roleName: Record<string, [string, string]> = { super_admin: ['Super admin', 'সুপার অ্যাডমিন'], admin: ['Admin', 'অ্যাডমিন'], cashier: ['Cashier', 'ক্যাশিয়ার'], field_worker: ['Field worker', 'মাঠকর্মী'], member: ['Member', 'সদস্য'] };
+  const viewer = role === 'committee_viewer';
+  const canViewAdmin = role === 'admin' || role === 'super_admin' || viewer;
+  const roleName: Record<string, [string, string]> = { super_admin: ['Super admin', 'সুপার অ্যাডমিন'], admin: ['Admin', 'অ্যাডমিন'], cashier: ['Cashier', 'ক্যাশিয়ার'], field_worker: ['Field worker', 'মাঠকর্মী'], committee_viewer: ['Committee · View only', 'কমিটি · শুধু দেখবেন'], member: ['Member', 'সদস্য'] };
   const userName = currentUser?.name || l('User', 'ব্যবহারকারী');
   const userRole = roleTitle(currentUser?.role, isBengali) || (roleName[role || 'member'] ? l(...roleName[role || 'member']) : '');
   // Four groups: money, member services, reports, society & settings. Approvals live outside the app now.
@@ -34,7 +35,7 @@ export default function MoreScreen() {
     { title: l('Accounts & money', 'হিসাব ও টাকা'), items: [
       { icon: 'wallet-outline', title: l('Accounts & balances', 'হিসাব ও ব্যালেন্স'), href: '/(admin)/finance' },
       { icon: 'book-outline', title: l('Khata (all entries)', 'লেনদেনের খাতা'), href: '/(admin)/ledger' },
-      { icon: 'add-circle-outline', title: l('Add money to an account', 'হিসাবে টাকা যোগ'), href: '/(admin)/fund/new' },
+      { icon: 'add-circle-outline', title: l('Add money to an account', 'হিসাবে টাকা যোগ'), href: '/(admin)/fund/new', show: !viewer },
       { icon: 'calculator-outline', title: l('Day close (count cash)', 'দিন শেষের হিসাব'), href: '/(admin)/day-close' },
       { icon: 'alert-circle-outline', title: l('Overdue installments', 'বকেয়া কিস্তি'), href: '/(admin)/due' },
     ] },
@@ -47,12 +48,13 @@ export default function MoreScreen() {
     { title: l('Reports', 'রিপোর্ট'), items: [
       { icon: 'document-text-outline', title: l('Reports & analysis', 'রিপোর্ট ও বিশ্লেষণ'), href: '/(admin)/reports' },
       { icon: 'pie-chart-outline', title: l('Yearly profit distribution', 'বার্ষিক মুনাফা বণ্টন'), href: '/(admin)/distribution' },
+      { icon: 'cash-outline', title: l('Profit account', 'মুনাফার হিসাব'), href: '/(admin)/profit-account' },
     ] },
     { title: l('Society & settings', 'সমিতি ও সেটিংস'), items: [
       { icon: 'business-outline', title: l('Society details', 'সমিতির তথ্য'), href: '/(admin)/somiti' },
-      { icon: 'people-outline', title: l('Users & permissions', 'ইউজার ও অনুমতি'), href: '/(admin)/roles', show: admin },
+      { icon: 'people-outline', title: l('Users & permissions', 'ইউজার ও অনুমতি'), href: '/(admin)/roles', show: canViewAdmin },
       { icon: 'settings-outline', title: l('Settings', 'সেটিংস'), href: '/(admin)/settings' },
-      { icon: 'shield-checkmark-outline', title: l('Audit log', 'অডিট লগ'), href: '/(admin)/audit', show: admin },
+      { icon: 'shield-checkmark-outline', title: l('Audit log', 'অডিট লগ'), href: '/(admin)/audit', show: canViewAdmin },
     ] },
   ];
   const userInitial = userName.trim().charAt(0) || (isBengali ? 'আ' : 'A');

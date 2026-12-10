@@ -15,7 +15,7 @@ import { friendlyAuthError } from '../../lib/authErrors';
 const REMOTE = isSupabaseConfigured();
 let authRevision = 0;
 
-type ServerRole = 'super_admin' | 'admin' | 'cashier' | 'field_worker' | 'member';
+type ServerRole = 'super_admin' | 'admin' | 'cashier' | 'field_worker' | 'committee_viewer' | 'member';
 
 const somiti = () => require('../../store/somitiStore').useSomitiStore.getState();
 
