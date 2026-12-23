@@ -6,16 +6,16 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors } from '../../../src/theme/colors';
 import { typography } from '../../../src/theme/typography';
 import { BENGALI_MONTHS_FULL, toBengaliDigits } from '../../../src/lib/bengali';
-import { useSomitiStore, Transaction } from '../../../src/store/somitiStore';
+import { REMOTE, useSomitiStore, Transaction } from '../../../src/store/somitiStore';
 import { useLanguage } from '../../../src/i18n/useLanguage';
 import { somitiName } from '../../../src/utils/somitiBranding';
 import { investmentSchedule, isoToday, roundMoney } from '../../../src/lib/investment';
-import { signedTransactionAmount } from '../../../src/lib/ledger';
+import { isInternalTransfer, monthRange, signedTransactionAmount } from '../../../src/lib/ledger';
 import { EntryRow, EntryActions } from '../../../src/components/EntryActions';
 import { formatHumanDate } from '../../../src/components/DateField';
 import { useAuthStore } from '../../../src/features/auth/authStore';
 import { useRemoteQuery } from '../../../src/hooks/useRemoteQuery';
-import { fetchProfitAccount } from '../../../src/lib/api';
+import { fetchProfitAccount, fetchTransactionHistory } from '../../../src/lib/api';
 
 /** Days until the society's year closes (fiscal year, default July–June). */
 function yearEnd(startMonth: number, today = isoToday()) {
@@ -26,6 +26,24 @@ function yearEnd(startMonth: number, today = isoToday()) {
   const iso = end.toISOString().slice(0, 10);
   const days = Math.round((end.getTime() - new Date(today + 'T00:00:00Z').getTime()) / 86400000);
   return { iso, days };
+}
+
+function activityTotals(rows: Transaction[], today: string) {
+  let internal = 0, incoming = 0, outgoing = 0, count = 0, deposits = 0, expenses = 0;
+  const month = today.slice(0, 7);
+  for (const row of rows) {
+    if (!row.dateISO?.startsWith(month) || row.voided || row.type === 'reversal') continue;
+    if (isInternalTransfer(row)) internal += row.amount;
+    const amount = signedTransactionAmount(row);
+    incoming += Math.max(0, amount);
+    outgoing += Math.max(0, -amount);
+    if (row.dateISO !== today) continue;
+    count++;
+    if (row.type === 'deposit') deposits += row.amount;
+    if (row.type === 'expense') expenses += row.amount;
+  }
+  return { count, internal: roundMoney(internal), deposits: roundMoney(deposits), expenses: roundMoney(expenses),
+    monthIn: roundMoney(incoming), monthOut: roundMoney(outgoing) };
 }
 
 /** Home = what needs doing today. One total, a task list, then the latest entries. */
@@ -50,8 +68,12 @@ export default function HomeDashboardScreen() {
   const overdue = useMemo(() => projects.filter(p => p.contract && p.status !== 'completed').map(p => investmentSchedule(p.contract!, p.returnedAmount).filter(i => i.overdue)).filter(x => x.length), [projects]);
   const overdueAmount = roundMoney(overdue.flat().reduce((sum, i) => sum + i.remaining, 0));
   const today = isoToday();
-  const todays = transactions.filter(t => t.dateISO === today && t.type !== 'reversal' && !t.voided);
-  const sumOf = (type: string) => todays.filter(t => t.type === type).reduce((s, t) => s + t.amount, 0);
+  // The shared transaction list only holds the latest page. Cache totals, not the full ledger.
+  const activity = useRemoteQuery('dashboard-activity:' + today, async () => {
+    const rows = await fetchTransactionHistory(monthRange(today.slice(0, 7)));
+    return activityTotals(rows, today);
+  });
+  const totals = REMOTE ? activity.data : activityTotals(transactions, today);
   const cash = cashAccounts.find(a => a.type === 'cashier');
   const fy = yearEnd(Number(somitiInfo.fiscalYearStartMonth) || 7, today);
   const recent = transactions.filter(t => t.type !== 'reversal').slice(0, 6);
@@ -61,14 +83,11 @@ export default function HomeDashboardScreen() {
   if (overdue.length) tasks.push({ key: 'due', dot: formatNum(overdue.length), warn: true, title: l(`${formatNum(overdue.length)} people have overdue installments`, `${formatNum(overdue.length)} জনের কিস্তি মেয়াদ পার`), sub: l(`Total ${formatMoney(overdueAmount)} · send a reminder`, `মোট ${formatMoney(overdueAmount)} · রিমাইন্ডার পাঠান`), href: '/(admin)/due' });
   if (legacyPending) tasks.push({ key: 'legacy', dot: formatNum(legacyPending), warn: true, title: l('Older requests to close', 'পুরনো আবেদন শেষ করা বাকি'), sub: l('Made before approvals moved outside the app', 'অনুমোদন অ্যাপের বাইরে নেওয়ার আগের আবেদন'), href: '/(admin)/approvals' });
   if (fy.days >= 0 && fy.days <= 90) tasks.push({ key: 'fy', dot: formatNum(fy.days), title: l(`${formatNum(fy.days)} days to year end`, `বছর শেষ হতে ${formatNum(fy.days)} দিন`), sub: l(`${formatHumanDate(fy.iso, false)} · view the profit account`, `${formatHumanDate(fy.iso, true)} · মুনাফার হিসাব দেখুন`), href: '/(admin)/profit-account' });
-  tasks.push({ key: 'today', dot: formatNum(todays.length), title: l(`${formatNum(todays.length)} entries today`, `আজ ${formatNum(todays.length)}টা এন্ট্রি`), sub: [l(`Deposits ${formatMoney(sumOf('deposit'))}`, `জমা ${formatMoney(sumOf('deposit'))}`), sumOf('expense') ? l(`Expenses ${formatMoney(sumOf('expense'))}`, `খরচ ${formatMoney(sumOf('expense'))}`) : '', cash ? l(`Cash in hand ${formatMoney(cash.amount)}`, `হাতে নগদ ${formatMoney(cash.amount)}`) : ''].filter(Boolean).join(' · '), href: '/(admin)/ledger' });
+  if (totals) tasks.push({ key: 'today', dot: formatNum(totals.count), title: l(`${formatNum(totals.count)} entries today`, `আজ ${formatNum(totals.count)}টা এন্ট্রি`), sub: [l(`Deposits ${formatMoney(totals.deposits)}`, `জমা ${formatMoney(totals.deposits)}`), totals.expenses ? l(`Expenses ${formatMoney(totals.expenses)}`, `খরচ ${formatMoney(totals.expenses)}`) : '', cash ? l(`Cash in hand ${formatMoney(cash.amount)}`, `হাতে নগদ ${formatMoney(cash.amount)}`) : ''].filter(Boolean).join(' · '), href: '/(admin)/ledger' });
 
   tasks.push({ key: 'close', dot: '৳', title: l('Day close: count the cash', 'দিন শেষের হিসাব মেলান'), sub: l('Count cash in hand and match it with the app', 'হাতের টাকা গুনে অ্যাপের সাথে মেলান'), href: '/(admin)/day-close' });
 
-  const month = today.slice(0, 7);
-  const monthTx = transactions.filter(t => t.dateISO?.startsWith(month));
-  const monthIn = monthTx.length ? roundMoney(monthTx.reduce((s, t) => s + Math.max(0, signedTransactionAmount(t)), 0)) : (somitiInfo.monthlyIncome || 0);
-  const monthOut = monthTx.length ? roundMoney(monthTx.reduce((s, t) => s + Math.max(0, -signedTransactionAmount(t)), 0)) : (somitiInfo.monthlyExpense || 0);
+  const { monthIn, monthOut } = totals ?? { monthIn: 0, monthOut: 0 };
   const monthNet = roundMoney(monthIn - monthOut);
   const reservedProfit = Math.max(0, profit?.profitBalance ?? 0);
   const liquidCapital = roundMoney(cashAndBank - reservedProfit);
@@ -133,8 +152,15 @@ export default function HomeDashboardScreen() {
           </TouchableOpacity>)}
         </View>}
 
-        <Pressable accessibilityRole="button" onPress={() => router.push('/(admin)/ledger')} style={styles.card}>
+        <Pressable accessibilityRole="button" onPress={() => activity.error ? activity.reload() : router.push('/(admin)/ledger')} style={styles.card}>
           <Text style={[styles.cardTitle, { marginBottom: 12 }]}>{l('This month', 'এ মাসের হিসাব')}</Text>
+          {!totals ? (
+            <Text accessibilityLiveRegion="polite" style={styles.small}>
+              {activity.error
+                ? l('Could not load daily and monthly totals. Tap to retry.', 'আজ ও এ মাসের হিসাব আনা যায়নি। আবার চেষ্টা করতে চাপুন।')
+                : l('Loading daily and monthly totals…', 'আজ ও এ মাসের হিসাব আসছে…')}
+            </Text>
+          ) : (
           <View style={styles.threeCol}>
             <View style={styles.col}><Text style={styles.colLabel}>{l('Money in', 'এসেছে')}</Text><Text style={styles.colValue} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(monthIn)}</Text></View>
             <View style={styles.colDivider} />
@@ -142,6 +168,12 @@ export default function HomeDashboardScreen() {
             <View style={styles.colDivider} />
             <View style={styles.col}><Text style={styles.colLabel}>{l('Net', 'নিট')}</Text><Text style={[styles.colValue, { color: monthNet < 0 ? colors.warning : colors.primary }]} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(monthNet)}</Text></View>
           </View>
+          )}
+          {totals && totals.internal > 0 && (
+            <Text style={[styles.small, { marginTop: 12 }]}>
+              {l('Internal transfers', 'নিজস্ব হিসাবে স্থানান্তর')} · {formatMoney(totals.internal)}
+            </Text>
+          )}
         </Pressable>
 
         <View style={styles.twoCol}>

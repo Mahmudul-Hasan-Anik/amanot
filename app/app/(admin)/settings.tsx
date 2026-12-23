@@ -554,7 +554,7 @@ export default function SettingsScreen() {
                   {l('Download Full Backup (JSON)', 'সম্পূর্ণ ব্যাকআপ (JSON) ডাউনলোড')}
                 </Text>
                 <Text style={[styles.rowSub, { marginTop: 2 }]}>
-                  {l('Complete database copy for backup & restore', 'ভবিষ্যতে রিস্টোর বা নিরাপদে রাখার ফাইল')}
+                  {l('Members, savings, investments, transactions and expenses', 'সদস্য, সঞ্চয়, বিনিয়োগ, লেনদেন ও খরচের তথ্য')}
                 </Text>
               </View>
               <Ionicons name="download-outline" size={18} color={colors.textSecondary} />
@@ -571,7 +571,7 @@ export default function SettingsScreen() {
                   {l('Download Spreadsheet (CSV)', 'এক্সেল / স্প্রেডশীট (CSV) ডাউনলোড')}
                 </Text>
                 <Text style={[styles.rowSub, { marginTop: 2 }]}>
-                  {l('Readable member and transaction tables', 'এক্সেল বা কম্পিউটারে সহজে দেখার জন্য')}
+                  {l('Member, transaction and expense tables', 'এক্সেল বা কম্পিউটারে সহজে দেখার জন্য')}
                 </Text>
               </View>
               <Ionicons name="download-outline" size={18} color={colors.textSecondary} />

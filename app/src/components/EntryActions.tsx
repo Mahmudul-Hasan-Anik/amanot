@@ -9,7 +9,7 @@ import { useSomitiStore, Transaction } from '../store/somitiStore';
 import { useAuthStore } from '../features/auth/authStore';
 import { useLanguage } from '../i18n/useLanguage';
 import { entryDisplay } from '../lib/entryDisplay';
-import { signedTransactionAmount } from '../lib/ledger';
+import { isInternalTransfer, signedTransactionAmount } from '../lib/ledger';
 import { formatHumanDate } from './DateField';
 import { uuid } from '../lib/api';
 import { colors } from '../theme/colors';
@@ -72,14 +72,15 @@ export function EntryRow({ entry, onPress }: { entry: Transaction; onPress?: () 
   const { l, isBengali, formatMoneyPrecise: money } = useLanguage();
   const d = entryDisplay(entry, l, isBengali);
   const signed = signedTransactionAmount({ ...entry, voided: false });
+  const internal = isInternalTransfer(entry);
   const out = signed < 0;
   return <Pressable accessibilityRole="button" onPress={onPress} style={[s.line, entry.voided && { opacity: 0.55 }]}>
-    <View style={[s.icon, { backgroundColor: out ? colors.warningSoft : colors.primarySoft }]}><Text style={{ color: out ? colors.warning : colors.primary, fontFamily: typography.fontFamily.bold }}>{out ? '−' : '+'}</Text></View>
+    <View style={[s.icon, { backgroundColor: out ? colors.warningSoft : colors.primarySoft }]}><Text style={{ color: out ? colors.warning : colors.primary, fontFamily: typography.fontFamily.bold }}>{internal ? '↔' : out ? '−' : '+'}</Text></View>
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={s.lineTitle} numberOfLines={1}>{d.title}</Text>
       <Text style={s.lineMeta} numberOfLines={2}>{d.detail}{entry.dateISO ? ' · ' + formatHumanDate(entry.dateISO, isBengali) : ''}{entry.voided ? ' · ' + l('cancelled', 'বাতিল') : ''}</Text>
     </View>
-    <Text style={[s.lineAmount, { color: out ? colors.warning : colors.primary }, entry.voided && { textDecorationLine: 'line-through' }]}>{out ? '−' : '+'}{money(Math.abs(signed))}</Text>
+    <Text style={[s.lineAmount, { color: out ? colors.warning : colors.primary }, entry.voided && { textDecorationLine: 'line-through' }]}>{internal ? '↔' : out ? '−' : '+'}{money(internal ? entry.amount : Math.abs(signed))}</Text>
   </Pressable>;
 }
 

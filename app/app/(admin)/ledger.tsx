@@ -8,7 +8,7 @@ import {LedgerPaging} from '../../src/components/LedgerPaging';
 import {SelectModal} from '../../src/components/SelectModal';
 import {EntryActions,EntryRow} from '../../src/components/EntryActions';
 import {useLanguage} from '../../src/i18n/useLanguage';
-import {monthRange,outgoingBreakdown,signedTransactionAmount} from '../../src/lib/ledger';
+import {isInternalTransfer,monthRange,outgoingBreakdown,signedTransactionAmount} from '../../src/lib/ledger';
 import {entryDisplay,EntryKind} from '../../src/lib/entryDisplay';
 import {recentMonths} from '../../src/lib/months';
 import {fetchTransactionHistory} from '../../src/lib/api';
@@ -35,6 +35,7 @@ export default function LedgerScreen(){
     fetchTransactionHistory(range).then(r=>{if(live)setAll(r);},()=>{});return()=>{live=false;};},[month,scoped,storeTx.length]);// eslint-disable-line react-hooks/exhaustive-deps
   const effective=(all||[]).filter(t=>t.type!=='reversal'&&!t.voided);
   const inSum=effective.reduce((s,t)=>s+Math.max(0,signedTransactionAmount(t)),0),outSum=effective.reduce((s,t)=>s+Math.max(0,-signedTransactionAmount(t)),0);
+  const internal=effective.reduce((sum,t)=>sum+(isInternalTransfer(t)?t.amount:0),0);
   const out=outgoingBreakdown(effective);
   const outRows:[keyof typeof out,string][]=[['withdrawals',l('Savings returned','সঞ্চয় উত্তোলন')],['expenses',l('Expenses','খরচ')],['investments',l('Investment given','বিনিয়োগ প্রদান')],['installmentRefunds',l('Installment refund','কিস্তি refund')],['other',l('Other out','অন্যান্য টাকা বের')]];
   const filters:[('all'|EntryKind),string][]=[['all',l('All','সব')],['deposit',l('Deposits','জমা')],['withdrawal',l('Returns','ফেরত')],['installment',l('Installments','কিস্তি')],['expense',l('Expenses','খরচ')],['fund',l('Money added','টাকা যোগ')]];
@@ -42,9 +43,9 @@ export default function LedgerScreen(){
   const monthLabel=isBengali?periods.find(p=>p.key===month)?.bn:periods.find(p=>p.key===month)?.en;
   const pdf=async()=>{
     if(!all||busy)return;setBusy(true);
-    try{await exportReport({language:isBengali?'bn':'en',title:l(`Khata ${monthLabel}`,`মাসিক খাতা ${monthLabel}`),columns:[l('Date','তারিখ'),l('Name','নাম'),l('Details','বিবরণ'),l('In','জমা/আয়'),l('Out','খরচ/ফেরত')],
-      rows:[...[...effective].sort((a,b)=>(a.dateISO||'').localeCompare(b.dateISO||'')).map(t=>{const d=entryDisplay(t,l,isBengali),v=signedTransactionAmount(t);return [t.dateISO||t.date,d.title,d.detail,v>0?v:'',v<0?-v:''];}),
-        [l('Total','মোট'),'','',inSum,outSum],[l('Net','নিট'),'','',inSum-outSum,'']]},society.name,month,'PDF');}
+    try{await exportReport({language:isBengali?'bn':'en',title:l(`Khata ${monthLabel}`,`মাসিক খাতা ${monthLabel}`),columns:[l('Date','তারিখ'),l('Name','নাম'),l('Details','বিবরণ'),l('In','জমা/আয়'),l('Out','খরচ/ফেরত'),l('Internal transfers','নিজস্ব হিসাবে স্থানান্তর')],
+      rows:[...[...effective].sort((a,b)=>(a.dateISO||'').localeCompare(b.dateISO||'')).map(t=>{const d=entryDisplay(t,l,isBengali),v=signedTransactionAmount(t);return [t.dateISO||t.date,d.title,d.detail,v>0?v:'',v<0?-v:'',isInternalTransfer(t)?t.amount:''];}),
+        [l('Total','মোট'),'','',inSum,outSum,internal],[l('Net','নিট'),'','',inSum-outSum,'','']]},society.name,month,'PDF');}
     catch(e:any){Alert.alert(l('Export failed','ডাউনলোড ব্যর্থ'),e.message);}finally{setBusy(false);}
   };
   const top=<View>
@@ -55,6 +56,7 @@ export default function LedgerScreen(){
         <View style={[s.total,s.totalLine]}><Text style={s.tLabel} numberOfLines={1}>{l('Total out','মোট টাকা বের')}</Text><Text style={[s.tValue,{color:colors.warning}]} numberOfLines={1} adjustsFontSizeToFit>{all?money(outSum):'…'}</Text></View>
         <View style={[s.total,s.totalLine]}><Text style={s.tLabel} numberOfLines={1}>{l('Net','নিট')}</Text><Text style={s.tValue} numberOfLines={1} adjustsFontSizeToFit>{all?money(inSum-outSum):'…'}</Text></View>
       </View>
+      {internal>0 && <View style={s.outRow}><Text style={s.outLabel}>{l('Internal transfers','নিজস্ব হিসাবে স্থানান্তর')}</Text><Text style={s.outValue}>{money(internal)}</Text></View>}
       {all&&outSum>0?<View style={s.outBreakdown}><Text style={s.outTitle}>{l('Money-out breakdown','টাকা বের হওয়ার হিসাব')}</Text>{outRows.filter(([key])=>out[key]>0).map(([key,label])=><View style={s.outRow} key={key}><Text style={s.outLabel}>{label}</Text><Text style={s.outValue}>{money(out[key])}</Text></View>)}</View>:null}
     </View>:null}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} style={s.chipBar}>

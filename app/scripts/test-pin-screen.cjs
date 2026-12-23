@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
 const source=fs.readFileSync(path.join(__dirname,'../app/(auth)/pin.tsx'),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
-function fixture(remote,{ok=true,mustChangePin=false,phone='01700000000',isAuthenticated=true,pending=null,reject=false}={}) {
+function fixture(remote,{ok=true,mustChangePin=false,phone='01700000000',isAuthenticated=true,pending=null,reject=false,height=844}={}) {
   const hooks=[],alerts=[],logins=[],verifications=[],routes=[],timers=[];let cursor=0;
   const cleanups=[];
   const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),useRef:initial=>{const index=cursor++;return hooks[index]??(hooks[index]={current:initial})},useEffect:(fn,deps)=>{const index=cursor++;const previous=hooks[index];if(!previous||deps.some((d,i)=>d!==previous.deps[i])){previous?.cleanup?.();const cleanup=fn();hooks[index]={deps,cleanup};if(cleanup)cleanups.push(cleanup)}},useState:initial=>{const index=cursor++;if(!(index in hooks))hooks[index]=initial;return [hooks[index],value=>hooks[index]=typeof value==='function'?value(hooks[index]):value]}};
@@ -12,8 +12,8 @@ function fixture(remote,{ok=true,mustChangePin=false,phone='01700000000',isAuthe
   const exported={};
   vm.runInNewContext(code,{exports:exported,__DEV__:false,setTimeout:fn=>{timers.push(fn);return fn},clearTimeout:fn=>{const i=timers.indexOf(fn);if(i>=0)timers.splice(i,1)},require:name=>{const __f=require('./display-fixtures.cjs').displayFixture(name,typeof deps!=='undefined'?deps:{});if(__f)return __f;
     if(name==='react')return {__esModule:true,default:React,...React};
-    if(name==='react-native')return {Image:'Image',ActivityIndicator:'Spinner',View:'View',Text:'Text',TouchableOpacity:'TouchableOpacity',SafeAreaView:'SafeAreaView',StyleSheet:{create:s=>s},Alert:{alert:(...args)=>alerts.push(args)}};
-    if(name.endsWith('/assets/logo-transparent.png'))return 'transparent-amanot-logo';
+    if(name==='react-native')return {useWindowDimensions:()=>({width:390,height}),Image:'Image',ActivityIndicator:'Spinner',View:'View',Text:'Text',TouchableOpacity:'TouchableOpacity',SafeAreaView:'SafeAreaView',StyleSheet:{create:s=>s},Alert:{alert:(...args)=>alerts.push(args)}};
+    if(name.endsWith('/assets/logo-transparent.png'))return 'transparent-n11-logo';
     if(name==='react-native-safe-area-context')return {SafeAreaView:'SafeAreaView'};
     if(name==='expo-router')return {Redirect:'Redirect',useRouter:()=>({replace:route=>routes.push(route)})};
     if(name.endsWith('/phoneAuth'))return {isValidPhone:s=>/^01[3-9]\d{8}$/.test(s)};
@@ -35,7 +35,13 @@ function fixture(remote,{ok=true,mustChangePin=false,phone='01700000000',isAuthe
 async function main(){
   for(const options of [{phone:''},{phone:'123'},{isAuthenticated:false}]) assert.equal(fixture(true,options).render().props.href,'/(auth)/login');
   const live=fixture(true);for(const digit of '5728')live.digit(digit);live.flush();
-  assert.equal(live.find(live.render(),n=>n.type==='Image').props.source,'transparent-amanot-logo','PIN screen uses the real Amanot logo');
+  assert.equal(live.find(live.render(),n=>n.type==='Image').props.source,'transparent-n11-logo','PIN screen uses the N11 logo');
+  for(const height of [680,844]){
+    const screen=fixture(true,{height});
+    const tree=screen.render();
+    assert.equal(screen.find(tree,n=>n.type==='Keypad').props.compact,height<760);
+    assert.match(JSON.stringify(tree),/N11 Business/);
+  }
   assert.equal(live.logins.length,0);assert.equal(live.verifications.length,0);assert.equal(live.alerts.length,0);
   for(const digit of '49')live.digit(digit);await Promise.resolve();live.flush();
   assert.deepEqual(live.logins,['572849']);assert.equal(live.verifications.length,0);assert.equal(live.alerts.length,0);assert.deepEqual(live.routes,['/(member)']);

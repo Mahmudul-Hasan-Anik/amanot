@@ -9,7 +9,7 @@ import type { SomitiState } from '../store/somitiStore';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { fetchLedgerSummary, fetchTransactionHistory, fetchDistributionShares } from '../lib/api';
 import { investmentSchedule } from '../lib/investment';
-import { monthRange, signedTransactionAmount } from '../lib/ledger';
+import { isInternalTransfer, monthRange, signedTransactionAmount } from '../lib/ledger';
 import { exportFilename } from './exportFilename';
 
 export type Report = { title:string; columns:string[]; rows:Array<Array<string|number>>; language?:'bn'|'en' };
@@ -37,7 +37,7 @@ export function buildReport(state:SomitiState,id:string,period:ReportPeriod,lang
  const l=(en:string,bn:string)=>language==='en'?en:bn,tx=state.transactions.filter(t=>!!t.dateISO&&t.dateISO>=range.from&&t.dateISO<=range.to),members=state.members;
  const make=(en:string,bn:string,columns:[string,string][],rows:Report['rows']):Report=>({language,title:l(en,bn),columns:columns.map(c=>l(...c)),rows});
  const signed=signedTransactionAmount;
- if(id==='9'||id==='6')return make(id==='6'?'Cash movements by payment method':'Monthly ledger',id==='6'?'মাধ্যমভিত্তিক টাকা আসা-যাওয়া':'মাসিক লেজার',[['Date','তারিখ'],['Receipt','রসিদ'],['Type','ধরন'],['Description','বিবরণ'],['Amount','পরিমাণ'],['Method','মাধ্যম']],tx.map(t=>[t.dateISO||t.date,t.receiptNo,t.type,financeNote(t.note||t.memberName,language==='bn'),signed(t),t.paymentMethod]));
+ if(id==='9'||id==='6')return make(id==='6'?'Cash movements by payment method':'Monthly ledger',id==='6'?'মাধ্যমভিত্তিক টাকা আসা-যাওয়া':'মাসিক লেজার',[['Date','তারিখ'],['Receipt','রসিদ'],['Type','ধরন'],['Description','বিবরণ'],['Amount','পরিমাণ'],['Method','মাধ্যম'],['Internal transfers','নিজস্ব হিসাবে স্থানান্তর']],tx.map(t=>[t.dateISO||t.date,t.receiptNo,t.type,financeNote(t.note||t.memberName,language==='bn'),signed(t),t.paymentMethod,isInternalTransfer(t)?t.amount:'']));
  if(id==='2')return make('Overdue investment installments (current)','বিনিয়োগের মেয়াদোত্তীর্ণ কিস্তি (বর্তমান)',[['Contract','চুক্তি'],['Recipient','গ্রহীতা'],['Due date','কিস্তির তারিখ'],['Outstanding installment','কিস্তির বাকি'],['Phone','ফোন']],state.projects.flatMap(p=>p.contract?investmentSchedule(p.contract,p.returnedAmount).filter(r=>r.overdue).map(r=>[p.contract!.number,p.name,r.dueDate,r.remaining,p.contract!.phone]):[]));
  if(id==='5')return make('Investment report (current)','বিনিয়োগ রিপোর্ট (বর্তমান)',[['Contract','চুক্তি'],['Recipient','গ্রহীতা'],['Principal','মূলধন'],['Agreed profit','চুক্তির প্রফিট'],['Collected','মোট আদায়'],['Principal outstanding','মূলধন বাকি'],['Realized net profit','আদায়কৃত নিট প্রফিট'],['Total outstanding','মোট বাকি'],['Status','অবস্থা']],state.projects.map(p=>[p.contract?.number||p.id,p.name,p.investedAmount,p.contract?.profitAmount??'',p.returnedAmount,p.remainingAmount,p.netProfit,p.contract?Math.max(0,p.contract.principal+p.contract.profitAmount-p.returnedAmount):p.remainingAmount,p.status]));
  if(id==='8'){

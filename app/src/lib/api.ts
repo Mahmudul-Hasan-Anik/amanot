@@ -399,7 +399,35 @@ export async function reverseWithdrawal(id:string,reversalId:string,date:string,
 export async function fetchAll(isStaff: boolean, photoScope = '', deferPhotos = false) {
   return measureStage('account-snapshot', () => fetchSnapshot(isStaff, photoScope, deferPhotos));
 }
-async function fetchSnapshot(isStaff: boolean, photoScope: string, deferPhotos: boolean) {
+// A server row cap can be smaller than the requested page. Stop only at the exact count.
+async function fetchBackupExpenses() {
+  const rows: any[] = [];
+  let total: number;
+  do {
+    const page = await supabase.from('expenses').select('*', { count: 'exact' })
+      .order('created_at', { ascending: false }).order('id').range(rows.length, rows.length + 999);
+    const items = unwrap(page);
+    if (page.count == null || (!items.length && rows.length < page.count)) {
+      throw new Error('সব খরচ আনা যায়নি। / Expense export incomplete.');
+    }
+    total = page.count;
+    rows.push(...items);
+  } while (rows.length < total);
+  if (new Set(rows.map(row => row.id)).size !== total) throw new Error('Expense count mismatch');
+  return rows;
+}
+
+/** Keep the full export separate from the bounded snapshot used for navigation. */
+export async function fetchBackupSnapshot() {
+  const revision = await fetchSyncRevision();
+  const snapshot = await fetchSnapshot(true, '', true, true);
+  if (!revision || revision !== await fetchSyncRevision()) {
+    throw new Error('হিসাব পরিবর্তন হয়েছে। আবার ব্যাকআপ নিন। / Data changed. Please retry the backup.');
+  }
+  return snapshot;
+}
+
+async function fetchSnapshot(isStaff: boolean, photoScope: string, deferPhotos: boolean, backup = false) {
   const q = <T,>(p: PromiseLike<{ data: T | null; error: any }>) => p.then(unwrap);
   const empty = Promise.resolve([] as any[]);
 
@@ -409,8 +437,8 @@ async function fetchSnapshot(isStaff: boolean, photoScope: string, deferPhotos: 
     allRows('members',MEMBER_COLUMNS,'code'),
     allRows('projects'),
     isStaff ? q(supabase.from('cash_accounts').select('*').order('sort')) : empty,
-    fetchTransactionPage(),
-    isStaff ? q(supabase.from('expenses').select('*').order('created_at',{ascending:false}).limit(50)) : empty,
+    backup ? fetchTransactionHistory().then(rows => ({ rows })) : fetchTransactionPage(),
+    backup ? fetchBackupExpenses() : isStaff ? q(supabase.from('expenses').select('*').order('created_at',{ascending:false}).limit(50)) : empty,
     isStaff ? allRows('approvals','*','created_at',undefined,['pending']) : empty,
     Promise.resolve(q(supabase.from('notices').select('*').order('created_at', { ascending: false }).limit(50))).catch(() => []),
     isStaff ? fetchInvestmentContracts() : empty,
@@ -420,7 +448,7 @@ async function fetchSnapshot(isStaff: boolean, photoScope: string, deferPhotos: 
 
   if(Number((summary as any)?.backendVersion||0)<23)throw new Error('Backend update required. / সার্ভারের নতুন update প্রয়োজন।');
   const ledger = ledgerPage.rows;
-  const txRows = ledger.map(t=>({member_id:t.memberId,date:t.dateISO,receipt_no:t.receiptNo,note:t.note,months:t.months,amount:t.amount,payment_method:t.paymentMethod}));
+  const txRows = ledger.slice(0, 50).map(t=>({member_id:t.memberId,date:t.dateISO,receipt_no:t.receiptNo,note:t.note,months:t.months,amount:t.amount,payment_method:t.paymentMethod}));
   const recentByMember=new Map<string,typeof txRows>();
   for(const transaction of txRows){
     const recent=recentByMember.get(transaction.member_id)||[];

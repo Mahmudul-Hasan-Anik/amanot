@@ -3,9 +3,9 @@ import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { exportFilename } from './exportFilename';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { fetchTransactionHistory } from '../lib/api';
+import { fetchBackupSnapshot } from '../lib/api';
 import type { InvestmentPayout, InvestmentRenewal } from '../lib/investment';
-import type { SomitiState, Transaction } from '../store/somitiStore';
+import type { SomitiState } from '../store/somitiStore';
 
 export interface SocietyBackupData {
   version: 1;
@@ -136,16 +136,9 @@ export interface SocietyBackupData {
 }
 
 export async function buildSocietyBackup(state: SomitiState): Promise<SocietyBackupData> {
-  const remote = isSupabaseConfigured();
-  let txs: Transaction[] = state.transactions;
-  if (remote) {
-    try {
-      txs = await fetchTransactionHistory({});
-    } catch {
-      txs = state.transactions;
-    }
-  }
-
+  // Never substitute the recent-entries cache for a failed full export.
+  const source = isSupabaseConfigured() ? await fetchBackupSnapshot() : state;
+  const txs = source.transactions;
   const depositTxs = txs.filter(t => t.type === 'deposit' && !t.voided);
 
   const backup: SocietyBackupData = {
@@ -153,23 +146,23 @@ export async function buildSocietyBackup(state: SomitiState): Promise<SocietyBac
     app: 'Amanot',
     exportedAt: new Date().toISOString(),
     organization: {
-      id: (state.somitiInfo as any).id || 'org-amanot',
-      orgName: state.somitiInfo.name,
-      brandPrimaryColor: (state.somitiInfo as any).brandPrimaryColor || '#1C2331',
-      directorNames: state.members.filter(m => m.memberCategory === 'director').map(m => m.name),
-      directorSharePercent: Number((state.somitiInfo as any).profitManagementPct || 20),
+      id: (source.somitiInfo as any).id || 'org-amanot',
+      orgName: source.somitiInfo.name,
+      brandPrimaryColor: (source.somitiInfo as any).brandPrimaryColor || '#1C2331',
+      directorNames: source.members.filter(m => m.memberCategory === 'director').map(m => m.name),
+      directorSharePercent: Number((source.somitiInfo as any).profitManagementPct || 20),
     },
     somiti: {
-      id: (state.somitiInfo as any).id,
-      name: state.somitiInfo.name,
-      code: (state.somitiInfo as any).code,
-      phone: state.somitiInfo.phone,
-      address: state.somitiInfo.address,
-      fiscalYearStartMonth: Number(state.somitiInfo.fiscalYearStartMonth) || 7,
-      totalFund: state.somitiInfo.totalFund,
-      cashAndBank: state.somitiInfo.cashAndBank,
+      id: (source.somitiInfo as any).id,
+      name: source.somitiInfo.name,
+      code: (source.somitiInfo as any).code,
+      phone: source.somitiInfo.phone,
+      address: source.somitiInfo.address,
+      fiscalYearStartMonth: Number(source.somitiInfo.fiscalYearStartMonth) || 7,
+      totalFund: source.somitiInfo.totalFund,
+      cashAndBank: source.somitiInfo.cashAndBank,
     },
-    members: state.members.map(m => {
+    members: source.members.map(m => {
       const numPart = (m.memberNumber || m.code || '').replace(/\D/g, '');
       const isDirector = m.memberCategory === 'director';
       return {
@@ -211,7 +204,7 @@ export async function buildSocietyBackup(state: SomitiState): Promise<SocietyBac
       bookReceiptNo: t.bookReceiptNo,
       note: t.note,
     })),
-    investments: state.projects.map(p => {
+    investments: source.projects.map(p => {
       const principal = p.contract?.principal || p.investedAmount || 0;
       const profit = p.contract?.profitAmount || (principal && p.contract?.profitPct ? Math.round(principal * p.contract.profitPct / 100) : 0);
       const recipient = p.contract?.recipientName || p.name;
@@ -261,7 +254,7 @@ export async function buildSocietyBackup(state: SomitiState): Promise<SocietyBac
       principalPart: t.principalPart,
       profitPart: t.profitPart,
     })),
-    expenses: state.expenses.map(e => ({
+    expenses: source.expenses.map(e => ({
       id: e.id,
       title: e.title,
       category: e.category,
@@ -270,19 +263,19 @@ export async function buildSocietyBackup(state: SomitiState): Promise<SocietyBac
       paymentSource: e.paymentSource,
       voucherNo: e.voucherNo,
     })),
-    cashAccounts: state.cashAccounts.map(a => ({
+    cashAccounts: source.cashAccounts.map(a => ({
       id: a.id,
       name: a.name,
       type: a.type,
       amount: a.amount,
     })),
     summary: {
-      totalMembers: state.members.length,
+      totalMembers: source.members.length,
       totalSavingsRecords: depositTxs.length,
-      totalInvestments: state.projects.length,
+      totalInvestments: source.projects.length,
       totalTransactions: txs.length,
-      totalExpenses: state.expenses.length,
-      totalCashAndBank: state.somitiInfo.cashAndBank || 0,
+      totalExpenses: source.expenses.length,
+      totalCashAndBank: source.somitiInfo.cashAndBank || 0,
     },
   };
 
@@ -292,7 +285,7 @@ export async function buildSocietyBackup(state: SomitiState): Promise<SocietyBac
 export async function exportSocietyBackupJson(state: SomitiState): Promise<{ filename: string; count: number }> {
   const data = await buildSocietyBackup(state);
   const jsonText = JSON.stringify(data, null, 2);
-  const filename = exportFilename(['N11 Business', state.somitiInfo.name, 'Full-Backup'], 'json');
+  const filename = exportFilename(['N11 Business', data.somiti.name, 'Full-Backup'], 'json');
 
   if (Platform.OS === 'web') {
     const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
@@ -321,7 +314,7 @@ export async function exportSocietyBackupJson(state: SomitiState): Promise<{ fil
 
 export async function exportSocietyBackupCsv(state: SomitiState): Promise<{ filename: string; count: number }> {
   const data = await buildSocietyBackup(state);
-  const filename = exportFilename(['N11 Business', state.somitiInfo.name, 'All-Data'], 'csv');
+  const filename = exportFilename(['N11 Business', data.somiti.name, 'All-Data'], 'csv');
 
   const cell = (val: unknown) => {
     let s = String(val ?? '');
@@ -356,6 +349,12 @@ export async function exportSocietyBackupCsv(state: SomitiState): Promise<{ file
   sections.push(['তারিখ', 'রসিদ নং', 'ধরন', 'বিবরণ / নাম', 'পরিমাণ', 'মাধ্যম', 'সদস্য/চুক্তি আইডি'].map(cell).join(','));
   for (const t of data.transactions) {
     sections.push([t.date, t.bookReceiptNo || t.receiptNo, t.type, t.note || t.memberName, t.amount, t.paymentMethod, t.memberCode || t.memberId || ''].map(cell).join(','));
+  }
+
+  sections.push('', '[খরচের বিস্তারিত]');
+  sections.push(['তারিখ', 'ভাউচার নং', 'খাত', 'বিবরণ', 'পরিমাণ', 'মাধ্যম'].map(cell).join(','));
+  for (const e of data.expenses) {
+    sections.push([e.date, e.voucherNo, e.category, e.title, e.amount, e.paymentSource].map(cell).join(','));
   }
 
   const csvText = '\ufeff' + sections.join('\r\n');

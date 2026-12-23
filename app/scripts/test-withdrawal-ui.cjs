@@ -20,12 +20,14 @@ function fixture(role='cashier',memberView=false,status=null){
  return {render,calls,receipts,button:title=>render().find(n=>n.type==='Button'&&n.props.title===title),input:label=>render().find(n=>n.type==='Input'&&n.props.label===label),picker:()=>render().find(n=>n.type==='MemberPicker'),setGate:p=>gate=p,setFail:v=>fail=v};
 }
 async function main(){
- assert.equal(withdrawal.withdrawalAvailable(member,[{...request,status:'approved'}]),15000,'deposit and profit are both withdrawable');
+ assert.equal(withdrawal.withdrawalAvailable(member,[{...request,status:'approved'}]),14000,'20,000 less 1,000 profit and 5,000 reserved');
+ assert.equal(withdrawal.withdrawalAvailable(member,[]),19000,'profit is not savings');
  assert.equal(ledger.signedTransactionAmount({type:'withdrawal',amount:5000}),-5000);assert.equal(ledger.signedTransactionAmount({type:'withdrawal',amount:5000,voided:true}),0);
  const breakdown=ledger.outgoingBreakdown([{type:'withdrawal',amount:110000},{type:'transfer',amount:5000,investmentReversal:true}]);assert.equal(breakdown.withdrawals,110000);assert.equal(breakdown.installmentRefunds,5000);assert.equal(breakdown.expenses,0);
  assert.equal(fixture('member',true).button('Give savings back'),undefined,'members cannot request or record withdrawals');
  const f=fixture('cashier');f.button('Give savings back').props.onPress();
  for(const value of ['','abc','NaN','1.234']){f.picker().props.onSelect('m');f.input('Amount').props.onChangeText(value);await f.button('Save').props.onPress();assert.equal(f.calls.length,0);}
+ f.input('Amount').props.onChangeText('19001');await f.button('Save').props.onPress();assert.equal(f.calls.length,0,'cannot withdraw profit as savings');
  f.input('Amount').props.onChangeText('20001');await f.button('Save').props.onPress();assert.equal(f.calls.length,0,'cannot return more than savings');
  f.input('Amount').props.onChangeText('১,২০০.৫০');f.setFail(true);await f.button('Save').props.onPress();const first=f.calls[0][1];assert.equal(first.amount,1200.5);assert.equal(first.memberId,'m');assert.equal(first.date,today);
  let release;f.setGate(new Promise(resolve=>release=resolve));f.setFail(false);const pending=f.button('Save').props.onPress();await f.button('Save').props.onPress();assert.equal(f.calls.length,2,'double tap cannot save twice');assert.equal(f.calls[1][1].id,first.id,'retry keeps the same operation ID');release();await pending;
@@ -33,6 +35,6 @@ async function main(){
  assert.equal(fixture('cashier',false,'submitted').button('Pay now'),undefined,'older requests are closed by an admin');
  const legacy=fixture('super_admin',false,'submitted');legacy.button('Pay now').props.onPress();await legacy.button('Save').props.onPress();assert.deepEqual(legacy.calls.map(c=>c[0]),['decision','pay']);
  const receipt=fixture('member',true,'paid');await receipt.button('Receipt').props.onPress();assert.ok(receipt.receipts[0].rows.some(r=>r[0]==='Amount'&&r[1]===5000));
- console.log('PASS withdrawal UI: one-step return, deposit+profit withdrawable, invalid/over-savings blocked, Bengali amounts, retry ID, double tap, cancel with reason, older requests, receipt.');
+ console.log('PASS withdrawal UI: one-step return, principal only, invalid/over-savings blocked, Bengali amounts, retry ID, double tap, cancel with reason, older requests, receipt.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
