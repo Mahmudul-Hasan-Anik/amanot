@@ -14,5 +14,5 @@ export function exportFilename(parts: Array<string | number | undefined>, extens
     shortLabel += character; bytes += width;
   }
   const timestamp = now.toISOString().replace(/[:.]/g, '-');
-  return `${shortLabel || 'Amanot'}_${timestamp}.${extension}`;
+  return `${shortLabel || 'N11 Business'}_${timestamp}.${extension}`;
 }

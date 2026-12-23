@@ -104,7 +104,7 @@ export default function SettingsScreen() {
   const handleLogout = () => {
     Alert.alert(
       l('Logout Confirmation', 'লগআউট নিশ্চিতকরণ'),
-      l('Are you sure you want to log out of Amanot?', 'আপনি কি আমানত অ্যাপ থেকে লগআউট করতে চান?'),
+      l('Are you sure you want to log out of N11 Business?', 'আপনি কি N11 Business অ্যাপ থেকে লগআউট করতে চান?'),
       [
         { text: l('Cancel', 'বাতিল'), style: 'cancel' },
         {

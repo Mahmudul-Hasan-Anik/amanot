@@ -28,7 +28,7 @@ export function MemberLoginPin({member,onIssue,onClose}:{member:LoginMember;onIs
  const close=()=>{if(!lock.current)onClose();};
  const share=async()=>{
   if(lock.current||!pin)return;lock.current=true;setBusy(true);setError('');
-  try{await Share.share({message:l(`Amanot login for ${member.name}\nMember ID: ${member.code}\nMobile: ${member.phone}\nTemporary PIN: ${pin}\nLog in within 72 hours and choose your own PIN.`,`${member.name}-এর Amanot লগইন\nসদস্য ID: ${member.code}\nমোবাইল: ${member.phone}\nঅস্থায়ী PIN: ${pin}\n৭২ ঘণ্টার মধ্যে লগইন করে নিজের PIN সেট করুন।`)});}catch(e:any){setError(e.message);}finally{lock.current=false;setBusy(false);}
+  try{await Share.share({message:l(`N11 Business login for ${member.name}\nMember ID: ${member.code}\nMobile: ${member.phone}\nTemporary PIN: ${pin}\nLog in within 72 hours and choose your own PIN.`,`${member.name}-এর N11 Business লগইন\nসদস্য ID: ${member.code}\nমোবাইল: ${member.phone}\nঅস্থায়ী PIN: ${pin}\n৭২ ঘণ্টার মধ্যে লগইন করে নিজের PIN সেট করুন।`)});}catch(e:any){setError(e.message);}finally{lock.current=false;setBusy(false);}
  };
  return <Modal visible transparent animationType="fade" onRequestClose={close}>
   <View style={styles.overlay}><View style={styles.panel} accessibilityViewIsModal>

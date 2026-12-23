@@ -572,7 +572,7 @@ export default function NewMemberScreen() {
             if (createdMember) {
               const cleanPhone = createdMember.phone.replace(/[^0-9]/g, '');
               const fullPhone = cleanPhone.startsWith('88') ? cleanPhone : `88${cleanPhone}`;
-              const text = `আসসালামু আলাইকুম ${createdMember.name}।\nআমানত সমিতিতে আপনাকে স্বাগতম।\n\nআপনার সদস্য আইডি: ${createdMember.code}\nমোবাইল নম্বর: ${createdMember.phone}\nTemporary PIN: ${temporaryPin}\n৭২ ঘণ্টার মধ্যে লগইন করে পিন পরিবর্তন করুন।\n\nআপনার অ্যাপে লগইন করে নিজের সঞ্চয় ও রসিদ দেখতে পারবেন।`;
+              const text = `আসসালামু আলাইকুম ${createdMember.name}।\nN11 Business-এ আপনাকে স্বাগতম।\n\nআপনার সদস্য আইডি: ${createdMember.code}\nমোবাইল নম্বর: ${createdMember.phone}\nTemporary PIN: ${temporaryPin}\n৭২ ঘণ্টার মধ্যে লগইন করে পিন পরিবর্তন করুন।\n\nআপনার অ্যাপে লগইন করে নিজের সঞ্চয় ও রসিদ দেখতে পারবেন।`;
               Linking.openURL(`https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`);
             }
           }}

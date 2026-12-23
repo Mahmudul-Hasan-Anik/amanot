@@ -292,7 +292,7 @@ export async function buildSocietyBackup(state: SomitiState): Promise<SocietyBac
 export async function exportSocietyBackupJson(state: SomitiState): Promise<{ filename: string; count: number }> {
   const data = await buildSocietyBackup(state);
   const jsonText = JSON.stringify(data, null, 2);
-  const filename = exportFilename(['Amanot', state.somitiInfo.name, 'Full-Backup'], 'json');
+  const filename = exportFilename(['N11 Business', state.somitiInfo.name, 'Full-Backup'], 'json');
 
   if (Platform.OS === 'web') {
     const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
@@ -321,7 +321,7 @@ export async function exportSocietyBackupJson(state: SomitiState): Promise<{ fil
 
 export async function exportSocietyBackupCsv(state: SomitiState): Promise<{ filename: string; count: number }> {
   const data = await buildSocietyBackup(state);
-  const filename = exportFilename(['Amanot', state.somitiInfo.name, 'All-Data'], 'csv');
+  const filename = exportFilename(['N11 Business', state.somitiInfo.name, 'All-Data'], 'csv');
 
   const cell = (val: unknown) => {
     let s = String(val ?? '');

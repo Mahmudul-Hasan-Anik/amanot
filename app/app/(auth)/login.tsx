@@ -235,17 +235,13 @@ export default function LoginScreen() {
         {!REMOTE && <View style={styles.demoHintBox}><Text style={styles.demoHintText}>{l('Demo · No SMS is sent. Admin: 01711223344 · OTP: 482700 · PIN: 1234', 'ডেমো · এসএমএস পাঠানো হয় না। অ্যাডমিন: ০১৭১১২২৩৩৪৪ · ওটিপি: ৪৮২৭০০ · পিন: ১২৩৪')}</Text></View>}
 
         {/* Brand Header */}
-        <View style={styles.header}>
-          <Image
-            source={require('../../assets/logo-transparent.png')}
-            style={styles.logoTile}
-            resizeMode="contain"
-            accessibilityLabel={l('Amanot logo', 'আমানত লোগো')}
-          />
-          <Text style={styles.brandSubtitle}>
-            {l('All society accounts, in one place', 'সমিতির সব হিসাব, এক জায়গায়')}
-          </Text>
-        </View>
+        <Image
+          source={require('../../assets/logo-transparent.png')}
+          style={styles.logo}
+          resizeMode="contain"
+          accessibilityLabel="N11 Business"
+        />
+        <Text style={styles.slogan}>আপনার সাথে, স্বনির্ভরতার পথে</Text>
 
         {/* Card 1: লগইন করুন (মোবাইল নম্বর) */}
         <Card style={styles.card}>
@@ -511,7 +507,7 @@ export default function LoginScreen() {
             style={styles.modalInput}
             value={regSomitiName}
             onChangeText={setRegSomitiName}
-            placeholder={l('e.g. Amanot Somiti', 'যেমন: আমানত সমবায় সমিতি')}
+            placeholder={l('e.g. N11 Business', 'যেমন: N11 Business')}
             placeholderTextColor={colors.textSecondary}
           />
 
@@ -585,22 +581,13 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
-  header: {
-    alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 24,
-  },
-  logoTile: {
-    width: 104,
-    height: 104,
-    marginBottom: 16,
-  },
-  brandSubtitle: {
+  logo: { width: 76, height: 106, marginTop: 12, marginBottom: 8 },
+  slogan: {
     fontFamily: 'HindSiliguri-Regular',
-    fontSize: typography.size.subhead,
-    lineHeight: typography.lineHeight.subhead,
-    color: colors.textSecondary,
+    fontSize: 16,
+    color: colors.primary,
     textAlign: 'center',
+    marginBottom: 20,
   },
   card: {
     width: '100%',

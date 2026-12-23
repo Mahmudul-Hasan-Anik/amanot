@@ -55,7 +55,7 @@ export function reportHtml(report: Report, somiti: string, period: string, docum
   return `<!doctype html><html lang="${report.language||'bn'}"><head><meta charset="utf-8"><title>${escapeHtml(documentTitle)}</title><style>
   body{font-family:'Nirmala UI','Hind Siliguri',sans-serif;color:${colors.text};padding:24px;font-size:12px}h1{font-size:24px;margin-bottom:6px}h2{font-size:18px;color:${colors.primary}}table{border-collapse:collapse;width:100%;margin-top:20px}th,td{border:1px solid ${colors.border};padding:8px;text-align:left}th{background:${colors.primarySoft}}thead{display:table-header-group}tr{break-inside:avoid}footer{margin-top:20px;color:${colors.textSecondary}}@page{size:A4;margin:15mm}</style></head><body>
   <h1>${escapeHtml(somiti)}</h1><h2>${escapeHtml(report.title)}</h2><p>${escapeHtml(period)}</p>
-  <table><thead><tr>${report.columns.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${report.rows.length?report.rows.map(row=>`<tr>${row.map(v=>`<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${report.columns.length}">${report.language==='en'?'No records for this selection':'এই সময়ের তথ্য নেই'}</td></tr>`}</tbody></table><footer>${report.language==='en'?'Amanot · Prepared:':'আমানত · প্রস্তুত:'} ${escapeHtml(new Date().toLocaleDateString(report.language==='en'?'en-GB':'bn-BD'))}</footer></body></html>`;
+  <table><thead><tr>${report.columns.map(c=>`<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${report.rows.length?report.rows.map(row=>`<tr>${row.map(v=>`<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${report.columns.length}">${report.language==='en'?'No records for this selection':'এই সময়ের তথ্য নেই'}</td></tr>`}</tbody></table><footer>${report.language==='en'?'N11 Business · Prepared:':'N11 Business · প্রস্তুত:'} ${escapeHtml(new Date().toLocaleDateString(report.language==='en'?'en-GB':'bn-BD'))}</footer></body></html>`;
 }
 
 export function reportCsv(report: Report): string {
@@ -64,7 +64,7 @@ export function reportCsv(report: Report): string {
 }
 
 export async function exportReport(report: Report, somiti: string, period: string, format:'PDF'|'CSV'): Promise<void> {
-  const filename=exportFilename(['Amanot',somiti,report.title,period],format==='PDF'?'pdf':'csv');
+  const filename=exportFilename(['N11 Business',somiti,report.title,period],format==='PDF'?'pdf':'csv');
   if (Platform.OS==='web') {
     if (format==='PDF') {
       const win=window.open('','_blank');

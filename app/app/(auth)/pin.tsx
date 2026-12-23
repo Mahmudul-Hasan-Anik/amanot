@@ -1,4 +1,3 @@
-import { roleTitle } from '../../src/lib/displayText';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
@@ -8,6 +7,7 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
+  useWindowDimensions,
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,8 +26,8 @@ import { LanguageToggle } from '../../src/components/LanguageToggle';
 export default function PinScreen() {
   const router = useRouter();
   const verifyPin = useAuthStore(s => s.verifyPin);
-  const currentUser = useAuthStore(s => s.currentUser);
   const loginWithPin = useAuthStore(s => s.loginWithPin);
+  const compact = useWindowDimensions().height < 760;
   const phoneRegistered = useAuthStore(s => s.phoneRegistered);
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const phone = useAuthStore(s => s.phone);
@@ -48,7 +48,7 @@ export default function PinScreen() {
     const role = useAuthStore.getState().userRole;
     router.replace(role === 'member' ? '/(member)' : '/(admin)/(tabs)');
   };
-  const { l, isBengali } = useLanguage();
+  const { l } = useLanguage();
   const [pinDigits, setPinDigits] = useState<string[]>([]);
   if (REMOTE && (!isAuthenticated || !isValidPhone(phone))) return <Redirect href="/(auth)/login" />;
 
@@ -154,25 +154,21 @@ export default function PinScreen() {
       )}
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <Image source={require('../../assets/logo-transparent.png')} style={styles.brandLogo} resizeMode="contain" accessibilityLabel={l('Amanot logo','আমানত লোগো')} />
+        <Image source={require('../../assets/logo-transparent.png')} style={[styles.brandLogo, compact && styles.smallLogo]} resizeMode="contain" accessible={false} />
+        <Text style={styles.brandName}>N11 Business</Text>
+        <Text style={styles.slogan}>আপনার সাথে, স্বনির্ভরতার পথে</Text>
 
-        {/* User Info Header */}
-        <Text style={styles.welcomeText}>
-          {REMOTE
-            ? l(`Welcome${currentUser?.name && currentUser.name.length > 1 ? ', ' + (currentUser.nameEn || currentUser.name) : ''}`, `স্বাগতম${currentUser?.name && currentUser.name.length > 1 ? ', ' + currentUser.name : ''}`)
-            : l('Welcome, Anwar Hossain', `স্বাগতম, ${currentUser?.name || 'আনোয়ার হোসেন'}`)}
+        <Text style={[styles.welcomeText, compact && { marginTop: 18 }]}>
+          {REMOTE && !phoneRegistered ? l('Welcome', 'স্বাগতম') : l('Welcome back', 'আবারও স্বাগতম')}
         </Text>
-        <Text style={styles.roleText}>
-          {REMOTE
-            ? (phoneRegistered ? roleTitle(currentUser?.role, isBengali) : l('First login: use the PIN your admin gave you', 'প্রথমবার: অ্যাডমিনের দেওয়া পিন দিন'))
-            : roleTitle(currentUser?.role || 'সভাপতি · সুপার অ্যাডমিন', isBengali)}
+        <Text style={styles.pinPromptText}>
+          {REMOTE && !phoneRegistered
+            ? l('First login: use the PIN your admin gave you', 'প্রথমবার: অ্যাডমিনের দেওয়া পিন দিন')
+            : l('Enter your PIN', 'আপনার পিন দিন')}
         </Text>
-
-        {/* PIN Title */}
-        <Text style={styles.pinPromptText}>{l('Enter PIN', 'পিন দিন')}</Text>
 
         {/* PIN Dots Indicator */}
-        <View style={styles.dotsRow}>
+        <View style={[styles.dotsRow, compact && { marginVertical: 18 }]}>
           {Array.from({length:pinLength}, (_,index)=>index).map((index) => {
             const isFilled = index < pinDigits.length;
             return (
@@ -202,6 +198,7 @@ export default function PinScreen() {
 
         {/* Custom Bengali Keypad with wide stadium pills */}
         <CustomKeypad
+          compact={compact}
           onPressDigit={handlePressDigit}
           onPressBackspace={handlePressBackspace}
           onPressBiometric={handleBiometricAuth}
@@ -227,7 +224,7 @@ const styles = StyleSheet.create({
   statusText: { flexShrink: 1, color: colors.primary, fontFamily: typography.fontFamily.regular, textAlign: 'center' },
   container: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: '#F7F5EF',
   },
   topBar: {
     paddingHorizontal: 20,
@@ -241,47 +238,47 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 20,
   },
-  brandLogo: {width: 96, height: 96, marginBottom: 16},
-  welcomeText: {
+  brandLogo: { width: 86, height: 120 },
+  smallLogo: { width: 68, height: 95 },
+  brandName: {
+    marginTop: 10,
     fontFamily: 'HindSiliguri-Bold',
-    fontSize: typography.size.xl,
-    lineHeight: typography.lineHeight.xl,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 4,
+    fontSize: 27,
+    lineHeight: 34,
+    letterSpacing: -0.8,
+    color: '#104F3D',
+  },
+  slogan: {
+    fontFamily: 'HindSiliguri-Medium',
+    fontSize: 18,
+    color: '#326450',
     textAlign: 'center',
   },
-  roleText: {
-    fontFamily: 'HindSiliguri-Regular',
-    fontSize: typography.size.subhead,
-    lineHeight: typography.lineHeight.subhead,
-    color: colors.textSecondary,
-    marginBottom: 24,
+  welcomeText: {
+    marginTop: 38,
+    fontFamily: 'HindSiliguri-Bold',
+    fontSize: 22,
+    lineHeight: 30,
+    color: '#192923',
     textAlign: 'center',
   },
   pinPromptText: {
-    fontFamily: 'HindSiliguri-Medium',
-    fontSize: typography.size.base,
-    lineHeight: typography.lineHeight.base,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 16,
+    fontFamily: 'HindSiliguri-Regular',
+    fontSize: 15,
+    lineHeight: 23,
+    color: '#58655F',
+    textAlign: 'center',
   },
   dotsRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
+    gap: 17,
+    marginTop: 22,
+    marginBottom: 32,
   },
-  pinDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginHorizontal: 8,
-  },
+  pinDot: { width: 15, height: 15, borderRadius: 8 },
   pinDotEmpty: {
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: '#90A69D',
     backgroundColor: colors.surface,
   },
   pinDotFilled: {
@@ -299,15 +296,15 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   forgotLinkContainer: {
-    marginTop: 16,
-    paddingVertical: 8,
+    marginTop: 22,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   forgotLinkText: {
     fontFamily: 'HindSiliguri-Medium',
-    fontSize: typography.size.subhead,
+    fontSize: 15,
     lineHeight: typography.lineHeight.subhead,
     fontWeight: '600',
     color: colors.primary,
-    textDecorationLine: 'underline',
   },
 });

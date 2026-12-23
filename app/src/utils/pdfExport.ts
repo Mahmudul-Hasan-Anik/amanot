@@ -58,7 +58,7 @@ export interface FinancialStatementData {
  */
 export function buildDepositReceiptHtml(data: DepositReceiptData): string {
   data = Object.fromEntries(Object.entries(data).map(([key,value]) => [key, typeof value === 'string' ? escapeHtml(value) : Array.isArray(value) ? value.map(escapeHtml) : value])) as unknown as DepositReceiptData;
-  const somiti = data.somitiName || 'আমানত সঞ্চয় ও ঋণদান সমবায় সমিতি';
+  const somiti = data.somitiName || 'N11 Business';
   const reg = data.somitiReg ? `রেজিঃ নং ${data.somitiReg}` : 'ডিজিটাল হিসাব ও রসিদ';
   const bnAmount = toBengaliDigits(new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(data.amount));
   const bnLateFee = data.lateFee ? toBengaliDigits(data.lateFee) : '০';
@@ -229,7 +229,7 @@ export function buildDepositReceiptHtml(data: DepositReceiptData): string {
     </div>
 
     <div class="watermark">
-      আমানত অ্যাপ দ্বারা প্রস্তুতকৃত ডিজিটাল ভাউচার
+      N11 Business অ্যাপ দ্বারা প্রস্তুতকৃত ডিজিটাল ভাউচার
     </div>
   </div>
 </body>
@@ -240,7 +240,7 @@ export function buildDepositReceiptHtml(data: DepositReceiptData): string {
  * Generate PDF and trigger native share or web print dialog
  */
 export async function exportAndShareReceipt(data: DepositReceiptData): Promise<void> {
-  const filename = exportFilename(['Amanot',data.somitiName,'Receipt',data.receiptNo,data.memberCode,data.date], 'pdf');
+  const filename = exportFilename(['N11 Business',data.somitiName,'Receipt',data.receiptNo,data.memberCode,data.date], 'pdf');
   const html = buildDepositReceiptHtml(data).replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(filename.replace(/\.pdf$/, ''))}</title>`);
 
   if (Platform.OS === 'web') {
@@ -265,7 +265,7 @@ export async function exportAndShareReceipt(data: DepositReceiptData): Promise<v
       await Sharing.shareAsync(uri, {
         UTI: '.pdf',
         mimeType: 'application/pdf',
-        dialogTitle: `আমানত রসিদ #${data.receiptNo}`,
+        dialogTitle: `N11 Business রসিদ #${data.receiptNo}`,
       });
     } else {
       Alert.alert('PDF প্রস্তুত', `ফাইল সংরক্ষণ করা হয়েছে: ${uri}`);
@@ -285,7 +285,7 @@ export async function shareReceiptViaWhatsApp(
   const cleanPhone = phone.replace(/[^0-9]/g, '');
   const fullPhone = cleanPhone.startsWith('88') ? cleanPhone : `88${cleanPhone}`;
   const bnAmount = toBengaliDigits(data.amount);
-  const somiti = data.somitiName || 'আমানত সমিতি';
+  const somiti = data.somitiName || 'N11 Business';
   const hasComment = !!data.note && data.note !== 'জমা' && data.note !== 'Deposit' && data.note !== 'কিস্তি জমা';
 
   const message = `*${somiti} - মানি রিসিট*\n\nরসিদ নং: #${data.receiptNo}\nসদস্য: ${data.memberName} (${data.memberCode})\nতারিখ: ${data.date}\nজমা: ৳${bnAmount}\nপদ্ধতি: ${data.paymentMethod}${hasComment ? `\nমন্তব্য: ${data.note}` : ''}\n\nআপনার সঞ্চয় সফলভাবে জমা হয়েছে। ধন্যবাদ।`;

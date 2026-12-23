@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors } from '../theme/colors';
 import { useLanguage } from '../i18n/useLanguage';
@@ -9,6 +9,7 @@ interface CustomKeypadProps {
   onPressBackspace: () => void;
   onPressBiometric?: () => void;
   showBiometric?: boolean;
+  compact?: boolean;
   disabled?: boolean;
 }
 
@@ -17,9 +18,15 @@ export const CustomKeypad: React.FC<CustomKeypadProps> = ({
   onPressBackspace,
   onPressBiometric,
   showBiometric = true,
+  compact = false,
   disabled = false,
 }) => {
   const { formatNum, l } = useLanguage();
+  const keyStyle = ({ pressed }: { pressed: boolean }) => [
+    styles.key,
+    compact && styles.smallKey,
+    pressed && styles.pressed,
+  ];
   const rows = [
     ['1', '2', '3'],
     ['4', '5', '6'],
@@ -31,18 +38,17 @@ export const CustomKeypad: React.FC<CustomKeypadProps> = ({
       {rows.map((row, rowIndex) => (
         <View key={rowIndex} style={styles.row}>
           {row.map((digit) => (
-            <TouchableOpacity
+            <Pressable
               key={digit}
               disabled={disabled}
               accessibilityRole="button"
               accessibilityLabel={formatNum(digit)}
               accessibilityState={{ disabled }}
-              style={styles.key}
-              activeOpacity={0.7}
+              style={keyStyle}
               onPress={() => onPressDigit(digit)}
             >
               <Text style={styles.digitText}>{formatNum(digit)}</Text>
-            </TouchableOpacity>
+            </Pressable>
           ))}
         </View>
       ))}
@@ -50,9 +56,8 @@ export const CustomKeypad: React.FC<CustomKeypadProps> = ({
       {/* Row 4: Biometric, 0, Backspace */}
       <View style={styles.row}>
         {showBiometric ? (
-          <TouchableOpacity
-            style={[styles.key, styles.biometricKey]}
-            activeOpacity={0.7}
+          <Pressable
+            style={({ pressed }) => [keyStyle({ pressed }), styles.biometricKey]}
             onPress={onPressBiometric}
             disabled={disabled}
             accessibilityRole="button"
@@ -60,14 +65,13 @@ export const CustomKeypad: React.FC<CustomKeypadProps> = ({
             accessibilityState={{ disabled }}
           >
             <Ionicons name="finger-print" size={28} color={colors.primary} />
-          </TouchableOpacity>
+          </Pressable>
         ) : (
           <View style={styles.emptyKey} />
         )}
 
-        <TouchableOpacity
-          style={styles.key}
-          activeOpacity={0.7}
+        <Pressable
+          style={keyStyle}
           onPress={() => onPressDigit('0')}
           disabled={disabled}
           accessibilityRole="button"
@@ -75,19 +79,18 @@ export const CustomKeypad: React.FC<CustomKeypadProps> = ({
           accessibilityState={{ disabled }}
         >
           <Text style={styles.digitText}>{formatNum('0')}</Text>
-        </TouchableOpacity>
+        </Pressable>
 
-        <TouchableOpacity
-          style={styles.key}
-          activeOpacity={0.7}
+        <Pressable
+          style={({ pressed }) => [styles.key, styles.erase, compact && styles.smallKey, pressed && styles.pressed]}
           onPress={onPressBackspace}
           disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={l('Delete digit', 'সংখ্যা মুছুন')}
           accessibilityState={{ disabled }}
         >
-          <Ionicons name="backspace-outline" size={26} color={colors.textMain} />
-        </TouchableOpacity>
+          <Ionicons name="backspace-outline" size={26} color={colors.primary} />
+        </Pressable>
       </View>
     </View>
   );
@@ -96,21 +99,19 @@ export const CustomKeypad: React.FC<CustomKeypadProps> = ({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    paddingHorizontal: 24,
     alignItems: 'center',
-    marginVertical: 12,
+    gap: 13,
   },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     width: '100%',
-    marginVertical: 6,
-    maxWidth: 340,
+    maxWidth: 342,
     gap: 12,
   },
   key: {
     flex: 1,
-    height: 56,
+    height: 60,
     borderRadius: 9999,
     backgroundColor: colors.surface,
     justifyContent: 'center',
@@ -121,17 +122,18 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  smallKey: { height: 49 },
+  erase: { backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0 },
+  pressed: { backgroundColor: colors.primarySoft, transform: [{ scale: 0.96 }] },
   biometricKey: {
     backgroundColor: colors.primarySoft,
   },
   emptyKey: {
     flex: 1,
-    height: 56,
   },
   digitText: {
-    fontFamily: 'HindSiliguri-Bold',
-    fontSize: 24,
-    fontWeight: '700',
+    fontFamily: 'HindSiliguri-Medium',
+    fontSize: 23,
     color: colors.text,
   },
 });

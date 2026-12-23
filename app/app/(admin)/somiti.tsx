@@ -2,6 +2,7 @@ import { localDigits, roleTitle } from '../../src/lib/displayText';
 import React, { useState } from 'react';
 import {
   View,
+  Image,
   Text,
   ScrollView,
   TouchableOpacity,
@@ -15,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useSomitiStore } from '../../src/store/somitiStore';
+import { REMOTE, useSomitiStore } from '../../src/store/somitiStore';
 import { useLanguage } from '../../src/i18n/useLanguage';
 import { safeBack } from '../../src/utils/navigation';
 import { toBengaliDigits } from '../../src/lib/bengali';
@@ -25,8 +26,10 @@ import { showToast } from '../../src/components/Toast';
 
 export default function SomitiProfileScreen() {
   const router = useRouter();
-  const { l, isBengali } = useLanguage();
-  const { somitiInfo, members, projects, updateSomitiInfo } = useSomitiStore();
+  const { l, isBengali, formatMoney } = useLanguage();
+  const { somitiInfo, members, projects, updateSomitiInfo, lastSyncedAt, syncError } = useSomitiStore();
+  const fund = somitiInfo.totalFund;
+  const fundReady = (!REMOTE || !!lastSyncedAt) && !syncError && Number.isFinite(fund);
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
@@ -96,7 +99,6 @@ export default function SomitiProfileScreen() {
     });
 
   const somitiDisplayName = somitiInfo.name || '';
-  const somitiInitial = somitiDisplayName.trim().charAt(0) || (isBengali ? 'স' : 'S');
   const regNoText = localDigits(somitiInfo.regNo || '', isBengali);
   const estYearText = localDigits(somitiInfo.establishedYear || '', isBengali);
 
@@ -132,9 +134,12 @@ export default function SomitiProfileScreen() {
       >
         {/* Somiti Hero Tile */}
         <View style={styles.heroSection}>
-          <View style={styles.somitiTile}>
-            <Text style={styles.somitiTileText}>{somitiInitial}</Text>
-          </View>
+          <Image
+            source={require('../../assets/logo-transparent.png')}
+            style={styles.somitiLogo}
+            resizeMode="contain"
+            accessibilityLabel="N11 Business"
+          />
           <Text style={styles.somitiName}>{somitiDisplayName}</Text>
           <Text style={styles.somitiSubtitle}>
             {l(
@@ -156,7 +161,7 @@ export default function SomitiProfileScreen() {
           <View style={styles.statCard}>
             <Text style={styles.statLabel}>{l('Fund', 'তহবিল')}</Text>
             <Text style={styles.statValue}>
-              {isBengali ? '৳৪৮.৫L' : '৳48.5L'}
+              {fundReady ? formatMoney(fund) : '—'}
             </Text>
           </View>
 
@@ -454,20 +459,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
   },
-  somitiTile: {
+  somitiLogo: {
     width: 80,
     height: 80,
-    borderRadius: 24,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
     marginBottom: 12,
-  },
-  somitiTileText: {
-    fontFamily: typography.fontFamily.bold,
-    fontSize: typography.size.hero,
-    lineHeight: typography.lineHeight.hero,
-    color: colors.surface,
   },
   somitiName: {
     fontFamily: typography.fontFamily.bold,

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Amanot",
+    "name": "N11 Business",
     "icon": "./assets/icon.png",
     "slug": "amanot",
     "version": "1.0.9",
@@ -22,7 +22,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#1B2C16"
       },
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
