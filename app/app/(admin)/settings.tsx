@@ -3,6 +3,7 @@ import {
   View,
   Text,
   ScrollView,
+  TextInput,
   TouchableOpacity,
   Switch,
   StyleSheet,
@@ -28,7 +29,9 @@ import { showToast } from '../../src/components/Toast';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as api from '../../src/lib/api';
-import { exportSocietyBackupJson, exportSocietyBackupCsv } from '../../src/utils/societyBackup';
+import { buildSocietyBackup, exportSocietyBackupJson, exportSocietyBackupCsv } from '../../src/utils/societyBackup';
+
+const EMAIL_BACKUP_ENABLED = false;
 
 const FY_MONTHS: [string, string][] = [['January','জানুয়ারি'],['February','ফেব্রুয়ারি'],['March','মার্চ'],['April','এপ্রিল'],['May','মে'],['June','জুন'],['July','জুলাই'],['August','আগস্ট'],['September','সেপ্টেম্বর'],['October','অক্টোবর'],['November','নভেম্বর'],['December','ডিসেম্বর']];
 
@@ -121,8 +124,91 @@ export default function SettingsScreen() {
 
   const getFullState = () => (typeof useSomitiStore.getState === 'function' ? useSomitiStore.getState() : { somitiInfo, members, transactions: [], cashAccounts: [], expenses: [], projects: [] } as any);
 
+  const [destination, setDestination] = useState('');
+  const [societyId, setSocietyId] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [address, setAddress] = useState('');
+  const [pending, setPending] = useState('');
+  const [otp, setOtp] = useState('');
+  const [working, setWorking] = useState(false);
+  const [feedback, setFeedback] = useState('');
+
+  const manageDestination = async (action: 'load' | 'request' | 'verify') => {
+    if (working || !canChangeSociety || !REMOTE) return;
+    setWorking(true);
+    setFeedback('');
+    try {
+      if (action === 'load') {
+        setDestination('');
+        setSocietyId('');
+        setEditing(false);
+        setAddress('');
+        setPending('');
+        setOtp('');
+        const id = await api.backupSocietyId();
+        const result = await api.backupDestination(id);
+        setSocietyId(id);
+        setDestination(result.email || '');
+        setEditing(!result.email);
+      } else if (action === 'request') {
+        const email = address.trim();
+        const status = await api.requestBackupCode(societyId, email);
+        if (status !== 'accepted') throw new Error(status);
+        setPending(email);
+        setOtp('');
+        setFeedback(l('Check your inbox. The code expires in 10 minutes.', 'ইমেইল দেখুন। কোডটি ১০ মিনিট কার্যকর থাকবে।'));
+      } else {
+        const result = await api.backupDestination(societyId, pending, otp);
+        if (result.status !== 'ok' || !result.email) throw new Error(result.status);
+        setDestination(result.email);
+        setEditing(false);
+        setPending('');
+        setOtp('');
+        setFeedback(l('Verified and saved.', 'যাচাই করে সংরক্ষণ করা হয়েছে।'));
+      }
+    } catch (e: any) {
+      const errors: Record<string,string> = {
+        busy: l('Retry after one minute.', 'এক মিনিট পর আবার চেষ্টা করুন।'),
+        invalid: l('Enter a valid email address.', 'সঠিক ইমেইল লিখুন।'),
+        setup: l('Email service is not configured.', 'ইমেইল সেবা চালু করা হয়নি।'),
+        incorrect: l('Incorrect code.', 'কোডটি সঠিক নয়।'),
+        expired: l('Request a new code.', 'নতুন কোড নিন।'),
+      };
+      setFeedback(errors[e.message] || l('Email settings unavailable. Try again.', 'ইমেইল সেটিংস পাওয়া যায়নি। আবার চেষ্টা করুন।'));
+    } finally { setWorking(false); }
+  };
+  const handleEmailBackup = async () => {
+    if (exportingBackup || !REMOTE || !canChangeSociety) return;
+    setExportingBackup(true);
+    try {
+      const society = await api.backupSocietyId();
+      const backup = await buildSocietyBackup(getFullState());
+      if (society !== societyId || backup.somiti.name !== somitiInfo.name || society !== await api.backupSocietyId()) {
+        throw new Error(l('Reopen settings.', 'সেটিংস আবার খুলুন।'));
+      }
+      const status = await api.emailBackup(society, destination, backup);
+      if (status === 'accepted') {
+        setShowBackupModal(false);
+        showToast(l('Backup accepted for email delivery', 'ব্যাকআপ পাঠানোর অনুরোধ গৃহীত হয়েছে'));
+        return;
+      }
+      const errors: Record<string, string> = {
+        changed: l('Email changed. Reopen backup.', 'ইমেইল বদলেছে। ব্যাকআপ আবার খুলুন।'),
+        setup: l('Backup email is not configured.', 'ব্যাকআপ ইমেইল সেট করা হয়নি।'),
+        busy: l('Retry after one minute.', 'এক মিনিট পর আবার চেষ্টা করুন।'),
+        large: l('Over 5 MB. Download JSON.', '৫ এমবির বেশি। JSON ডাউনলোড করুন।'),
+        denied: l('Sign in as a director again.', 'পরিচালক হিসেবে আবার লগইন করুন।'),
+      };
+      throw new Error(errors[status] || l('Could not confirm email submission.', 'ইমেইল পাঠানো নিশ্চিত করা যায়নি।'));
+    } catch (error: any) {
+      Alert.alert(l('Email backup', 'ইমেইল ব্যাকআপ'), error.message);
+    } finally {
+      setExportingBackup(false);
+    }
+  };
+
   const handleExportJson = async () => {
-    if (exportingBackup) return;
+    if (exportingBackup || !canChangeSociety) return;
     setExportingBackup(true);
     try {
       const res = await exportSocietyBackupJson(getFullState());
@@ -136,7 +222,7 @@ export default function SettingsScreen() {
   };
 
   const handleExportCsv = async () => {
-    if (exportingBackup) return;
+    if (exportingBackup || !canChangeSociety) return;
     setExportingBackup(true);
     try {
       const res = await exportSocietyBackupCsv(getFullState());
@@ -151,6 +237,7 @@ export default function SettingsScreen() {
 
   const handleBackupNow = () => {
     setShowBackupModal(true);
+    if (EMAIL_BACKUP_ENABLED) void manageDestination('load');
   };
 
   const importBackup = async () => {
@@ -339,7 +426,7 @@ export default function SettingsScreen() {
 
           <View style={styles.divider} />
 
-          {/* Row 3: Backup */}
+          {canChangeSociety && <>
           <TouchableOpacity
             style={styles.row}
             activeOpacity={0.7}
@@ -348,7 +435,7 @@ export default function SettingsScreen() {
             <View style={styles.rowLeft}>
               <Text style={styles.rowTitle}>{l('Backup', 'ব্যাকআপ')}</Text>
               <Text style={styles.rowSub}>
-                {l('Download complete society database (JSON / Excel)', 'সম্পূর্ণ ডেটাবেজের ব্যাকআপ ফাইল ডাউনলোড করুন')}
+                {l('Download backup (JSON / CSV)', 'ব্যাকআপ ডাউনলোড করুন (JSON / CSV)')}
               </Text>
             </View>
             <View style={styles.rowRight}>
@@ -356,6 +443,17 @@ export default function SettingsScreen() {
             </View>
           </TouchableOpacity>
           <View style={styles.divider} />
+          {REMOTE && role === 'super_admin' && <>
+            <TouchableOpacity style={styles.row} onPress={()=>router.push('/(admin)/society-reset')}>
+              <View style={styles.rowLeft}>
+                <Text style={[styles.rowTitle,{color:colors.danger}]}>{l('Reset society data','সমিতির ডেটা রিসেট')}</Text>
+                <Text style={styles.rowSub}>{l('Financial or full reset · Backup required','শুধু হিসাব বা সম্পূর্ণ রিসেট · ব্যাকআপ আবশ্যক')}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={colors.danger} />
+            </TouchableOpacity>
+            <View style={styles.divider} />
+          </>}
+          </>}
           <TouchableOpacity style={styles.row} activeOpacity={0.7} disabled={!canChangeSociety} onPress={importBackup}>
             <View style={styles.rowLeft}>
               <Text style={styles.rowTitle}>{l('Data import', 'ডেটা ইমপোর্ট')}</Text>
@@ -518,9 +616,10 @@ export default function SettingsScreen() {
       </Modal>
 
       {/* Backup Modal */}
-      <Modal visible={showBackupModal} transparent animationType="fade" onRequestClose={() => setShowBackupModal(false)}>
+      <Modal visible={canChangeSociety && showBackupModal} transparent animationType="fade" onRequestClose={() => !working && !exportingBackup && setShowBackupModal(false)}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { maxWidth: 440 }]}>
+          <View style={[styles.modalCard, { maxWidth: 440, maxHeight: '90%' }]}>
+            <ScrollView keyboardShouldPersistTaps="handled">
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
               <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
                 <Ionicons name="shield-checkmark" size={22} color={colors.primary} />
@@ -543,9 +642,55 @@ export default function SettingsScreen() {
               </Text>
             </View>
 
+            {EMAIL_BACKUP_ENABLED && REMOTE && canChangeSociety && (
+              <View style={{gap: 10, marginBottom: 12}}>
+                <Text style={styles.rowTitle}>{l('Backup email', 'ব্যাকআপ ইমেইল')}</Text>
+                {!!destination && <Text selectable style={styles.rowSub}>{destination}</Text>}
+                {working && <ActivityIndicator color={colors.primary} />}
+                {!!feedback && <Text accessibilityLiveRegion="polite" style={styles.rowSub}>{feedback}</Text>}
+                {!working && !societyId && <TouchableOpacity onPress={()=>manageDestination('load')}>
+                  <Text style={styles.modalOptionText}>{l('Retry', 'আবার চেষ্টা করুন')}</Text>
+                </TouchableOpacity>}
+                {!!societyId && !!destination && <TouchableOpacity disabled={working || exportingBackup} onPress={()=>{
+                  setEditing(!editing); setAddress(''); setOtp(''); setPending(''); setFeedback('');
+                }}>
+                  <Text style={{color: colors.primary, paddingVertical: 6}}>{editing ? l('Cancel','বাতিল') : l('Change email','ইমেইল পরিবর্তন করুন')}</Text>
+                </TouchableOpacity>}
+                {editing && <>
+                  <TextInput value={address} editable={!working} autoCapitalize="none" autoCorrect={false}
+                    keyboardType="email-address" placeholder="name@example.com" maxLength={254}
+                    accessibilityLabel={l('New email', 'নতুন ইমেইল')}
+                    style={{borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, color: colors.text}}
+                    onChangeText={v=>{setAddress(v); setPending(''); setOtp(''); setFeedback('');}} />
+                  <TouchableOpacity disabled={working || !address.trim()} onPress={()=>manageDestination('request')}>
+                    <Text style={{color: colors.primary, paddingVertical: 6}}>{pending ? l('Resend code','আবার কোড পাঠান') : l('Send verification code','যাচাইকরণ কোড পাঠান')}</Text>
+                  </TouchableOpacity>
+                  {!!pending && <>
+                    <TextInput value={otp} editable={!working} keyboardType="number-pad" maxLength={6}
+                      placeholder={l('6-digit code','৬ সংখ্যার কোড')} autoComplete="one-time-code"
+                      style={{borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, color: colors.text}}
+                      onChangeText={v=>setOtp(v.replace(/[০-৯]/g,c=>String(c.charCodeAt(0)-2534)).replace(/\D/g,''))} />
+                    <TouchableOpacity disabled={working || otp.length !== 6} onPress={()=>manageDestination('verify')}>
+                      <Text style={{color: colors.primary, paddingVertical: 6}}>{l('Verify and save','যাচাই করে সংরক্ষণ করুন')}</Text>
+                    </TouchableOpacity>
+                  </>}
+                </>}
+              </View>
+            )}
+            {EMAIL_BACKUP_ENABLED && REMOTE && canChangeSociety && !!destination && !editing && !working && (
+              <TouchableOpacity style={[styles.modalOption, { paddingVertical: 14, gap: 12 }]}
+                disabled={exportingBackup || working} onPress={handleEmailBackup} accessibilityRole="button">
+                <Ionicons name="mail-outline" size={24} color={colors.primary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalOptionText}>{l('Send backup to society email', 'সমিতির ইমেইলে ব্যাকআপ পাঠান')}</Text>
+                  <Text style={styles.rowSub}>{l('Encrypted JSON · Recovery key required', 'এনক্রিপ্টেড JSON · খুলতে রিকভারি কী লাগবে')}</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+
             <TouchableOpacity
               style={[styles.modalOption, { paddingVertical: 14, gap: 12 }]}
-              disabled={exportingBackup}
+              disabled={exportingBackup || working}
               onPress={handleExportJson}
             >
               <Ionicons name="document-text-outline" size={24} color={colors.primary} />
@@ -562,7 +707,7 @@ export default function SettingsScreen() {
 
             <TouchableOpacity
               style={[styles.modalOption, { paddingVertical: 14, gap: 12 }]}
-              disabled={exportingBackup}
+              disabled={exportingBackup || working}
               onPress={handleExportCsv}
             >
               <Ionicons name="grid-outline" size={24} color={colors.primary} />
@@ -586,11 +731,12 @@ export default function SettingsScreen() {
 
             <TouchableOpacity
               style={styles.modalCancelBtn}
-              disabled={exportingBackup}
+              disabled={exportingBackup || working}
               onPress={() => setShowBackupModal(false)}
             >
               <Text style={styles.modalCancelText}>{l('Close', 'বন্ধ করুন')}</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>

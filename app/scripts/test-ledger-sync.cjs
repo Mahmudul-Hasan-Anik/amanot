@@ -5,8 +5,10 @@ let expenseRows=[],failure=null;
 let rows=[],requests=[],revision=1,revisionCalls=0,changing=false;
 let photoRequests=0,photoGate=null,memberRows=[];
 const summary={months:[{month:'2026-10',deposits:123456,profit:0,expenses:0,transaction_count:1001}],categories:[],collections:{}};
+let backupRole='admin';
 const supabase={rpc:async(name,args={})=>{
  requests.push({name,args});
+ if(name==='my_role')return {data:backupRole,error:null};
  if(name==='get_somiti_summary')return {data:{backendVersion:23},error:null};
  if(name==='get_sync_revision'){revisionCalls++;return {data:String(changing?revisionCalls:revision),error:null};}
  if(name==='get_ledger_summary')return {data:summary,error:null};
@@ -47,7 +49,13 @@ async function checkBackup(snapshot){
    throw Error(n);
  }});
  expenseRows=Array.from({length:1202},(_,i)=>({id:String(i),date:'2026-10-10',title:'expense-'+i,amount:10,status:i===0?'rejected':'approved'}));
+ for(const role of ['member','committee_viewer','field_worker','cashier']){
+   backupRole=role;
+   await assert.rejects(backup.exportSocietyBackupJson(snapshot),/Admin access required/);
+ }
+ backupRole='super_admin';
  await backup.exportSocietyBackupJson(snapshot);
+ backupRole='admin';
  const data=JSON.parse(content);
  assert.equal(data.summary.totalTransactions,1001);
  assert.equal(data.summary.totalExpenses,1201);

@@ -12,12 +12,18 @@ function nodes(t){return t&&typeof t==='object'?[t,...(t.props?.children||[]).fl
 function texts(t){return typeof t==='string'?t:(t?.props?.children||[]).flat(Infinity).map(texts).join(' ');}
 async function main(){
  // Voluntary deposits have no fixed-saving amount or late-fee editor.
- const sh=hooks(),routes=[],saved=[],locals=[];let reject=false;
+ const sh=hooks(),routes=[],saved=[],locals=[];let reject=false,settingsRole='admin';
  const state={somitiInfo:{graceDays:9,lateFee:75.5,defaultMonthly:3500},approvals:[],investmentProposals:[],withdrawalRequests:[],updateSomitiInfo:async p=>{if(reject)throw Error('server denied');saved.push(p)}};
  const store=f=>f?f(state):state;
  const useLang=()=>({...lang,setGracePeriodDays:v=>locals.push(v),setLateFeeAmount:v=>locals.push(v),setDefaultMonthlyDeposit:v=>locals.push(v)});
- const Settings=load('app/(admin)/settings.tsx',{'react':{__esModule:true,default:sh.React,...sh.React},'react-native':native,'react-native-safe-area-context':{SafeAreaView:'SafeArea'},'expo-router':{useRouter:()=>({push:p=>routes.push(p)})},'@expo/vector-icons/Ionicons':{default:'Icon'},'expo-document-picker':{getDocumentAsync:async()=>({canceled:true})},'expo-file-system/legacy':{readAsStringAsync:async()=>''},'../../src/lib/api':{importLegacyBackup:async()=>({members:0,savings:0,investments:0})},'../../src/features/auth/authStore':{useAuthStore:f=>{const a={logout:()=>{},actualRole:'admin'};return f?f(a):a}},'../../src/components/SelectModal':{SelectModal:'Select'},'../../src/store/somitiStore':{REMOTE:true,useSomitiStore:store},'../../src/i18n/useLanguage':{useLanguage:useLang},'../../src/utils/navigation':{},'../../src/theme/colors':theme['../theme/colors'],'../../src/theme/typography':theme['../theme/typography']}).default;
+ const Settings=load('app/(admin)/settings.tsx',{'react':{__esModule:true,default:sh.React,...sh.React},'react-native':native,'react-native-safe-area-context':{SafeAreaView:'SafeArea'},'expo-router':{useRouter:()=>({push:p=>routes.push(p)})},'@expo/vector-icons/Ionicons':{default:'Icon'},'expo-document-picker':{getDocumentAsync:async()=>({canceled:true})},'expo-file-system/legacy':{readAsStringAsync:async()=>''},'../../src/lib/api':{importLegacyBackup:async()=>({members:0,savings:0,investments:0})},'../../src/features/auth/authStore':{useAuthStore:f=>{const a={logout:()=>{},actualRole:settingsRole};return f?f(a):a}},'../../src/components/SelectModal':{SelectModal:'Select'},'../../src/store/somitiStore':{REMOTE:true,useSomitiStore:store},'../../src/i18n/useLanguage':{useLanguage:useLang},'../../src/utils/navigation':{},'../../src/theme/colors':theme['../theme/colors'],'../../src/theme/typography':theme['../theme/typography']}).default;
  const settings=()=>{sh.reset();return Settings()};
+ const resetRow=()=>nodes(settings()).find(n=>n.type==='Touch'&&texts(n).includes('Reset society data'));
+ assert.equal(resetRow(),undefined);
+ settingsRole='super_admin';
+ resetRow().props.onPress();
+ assert.equal(routes.pop(),'/(admin)/society-reset');
+ settingsRole='admin';
  for(const label of ['Grace Period','Late Fee','Default Monthly Deposit'])assert.equal(nodes(settings()).some(n=>n.type==='Touch'&&texts(n).includes(label)),false,'Obsolete fixed-saving settings are hidden');
  nodes(settings()).find(n=>n.type==='Touch'&&texts(n).includes('Distribution Method')).props.onPress();assert.equal(routes.at(-1),'/(admin)/distribution');
  assert.equal(nodes(settings()).some(n=>texts(n).includes('Auto Approval')),false,'Approvals are outside the app');

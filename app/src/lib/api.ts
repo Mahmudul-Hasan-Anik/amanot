@@ -419,6 +419,10 @@ async function fetchBackupExpenses() {
 
 /** Keep the full export separate from the bounded snapshot used for navigation. */
 export async function fetchBackupSnapshot() {
+  const role = await supabase.rpc('my_role');
+  if (role.error || !['admin', 'super_admin'].includes(role.data)) {
+    throw new Error('Admin access required. / অ্যাডমিন অ্যাক্সেস প্রয়োজন।');
+  }
   const revision = await fetchSyncRevision();
   const snapshot = await fetchSnapshot(true, '', true, true);
   if (!revision || revision !== await fetchSyncRevision()) {
@@ -928,4 +932,26 @@ export async function signedInvestmentDocUrls(paths: string[]): Promise<Map<stri
   const { data } = await supabase.storage.from(DOCS_BUCKET).createSignedUrls(paths, 3600);
   for (const item of data || []) if (item.path && item.signedUrl && !item.error) out.set(item.path, item.signedUrl);
   return out;
+}
+
+export async function backupSocietyId(): Promise<string> {
+  const { data, error } = await supabase.rpc('current_somiti_id');
+  if (error || !data) throw new Error('Please sign in again. / আবার লগইন করুন।');
+  return data;
+}
+
+export async function emailBackup(society: string, address: string, backup: import('../utils/societyBackup').SocietyBackupData) {
+  const { data, error } = await supabase.functions.invoke('email-backup', { body: { society, address, backup } });
+  return error ? 'failed' : data?.status;
+}
+
+export async function backupDestination(sid: string, address?: string, otp?: string) {
+  const { data, error } = await supabase.rpc('backup_destination', { sid, address, otp });
+  if (error || !data) throw new Error('failed');
+  return data as { status: string; email?: string };
+}
+
+export async function requestBackupCode(society: string, address: string) {
+  const { data, error } = await supabase.functions.invoke('email-backup', { body: { society, address, action: 'request' } });
+  return error ? 'failed' : data?.status;
 }

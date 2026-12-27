@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="bn"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
+<title>Amanot | ব্যাকআপ খুলুন</title>
+<style>body{max-width:32rem;margin:10vh auto;padding:1rem;font:18px/1.6 system-ui;color:#19374b}input,button{display:block;box-sizing:border-box;width:100%;padding:12px;margin:8px 0 24px;border:1px solid #abc;border-radius:8px}button{background:#065e52;color:white;font:inherit;cursor:pointer}</style>
+<h1>Amanot · ব্যাকআপ খুলুন</h1>
+<p>এই ফাইলটি অফলাইনে কাজ করে। ডাউনলোড করা JSON ফাইলটি এনক্রিপ্টেড নয়। নিরাপদে রাখুন।</p>
+<label>ইমেইলের .amanot ফাইল<input type="file" id="attachment" accept=".amanot"></label>
+<label>সমিতির রিকভারি কী<input type="password" id="secret" autocomplete="off"></label>
+<button id="recover">JSON ডাউনলোড করুন</button>
+<p id="result" role="status"></p>
+<script>
+async function decrypt(bytes, hex) {
+  if (!/^[a-f0-9]{64}$/i.test(hex)) throw Error();
+  const key = await crypto.subtle.importKey('raw', Uint8Array.from(hex.match(/../g), s=>parseInt(s,16)), 'AES-GCM', false, ['decrypt']);
+  return crypto.subtle.decrypt({name:'AES-GCM', iv:bytes.slice(0,12)}, key, bytes.slice(12));
+}
+document.querySelector('#recover').onclick = async () => {
+  const result = document.querySelector('#result');
+  const secret = document.querySelector('#secret');
+  try {
+    const file = document.querySelector('#attachment').files[0];
+    const data = await decrypt(new Uint8Array(await file.arrayBuffer()), secret.value.trim());
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], {type:'application/json'}));
+    a.download = file.name + '.json';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 10000);
+    result.textContent = 'ব্যাকআপ খোলা হয়েছে।';
+  } catch { result.textContent = 'ফাইল ও রিকভারি কী যাচাই করুন।'; }
+  finally { secret.value = ''; }
+};
+</script></html>

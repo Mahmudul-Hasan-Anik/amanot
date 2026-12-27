@@ -69,3 +69,28 @@ Current development release is **1.0.2/code 3**. Migrations 009/010 are now depl
 On 9 October 2026, migrations 004–007 were applied atomically to Supabase project `yhkidajopoqjqushcpwq`. A restricted backup of the business tables and function definitions is retained in `amanot_backup_20261009`. Post-deployment checks confirmed member retention, unchanged existing ledger rows, private backup access, private document storage and the new accounting fields. The `send-sms` Edge Function is deployed with JWT verification enabled and the default simulated provider.
 
 The preview APK is a demo testing deliverable; the live web export uses the configured Supabase project for testing. The signed live Android APK build finished successfully (1.0.1, code 2); download details are in `../ANDROID_RELEASE.md`. Hosted login integration, account reconciliation, independent backup recovery and Android device checks remain before member rollout. GitHub database health checks are configured three times daily; the first manual run passed. Public Web hosting is outside the launch scope, and real SMS is deferred until budget is available. No live ledger entry or real member SMS was created during verification. The dependency audit still reports inherited toolchain/transitive advisories; major forced downgrades were avoided.
+
+## On-demand encrypted backup email
+
+Apply supabase/migrations/20261227120000_backup_email.sql and supabase/migrations/20261227130000_backup_destination.sql to the linked project. Check society IDs in the SQL editor with
+`select somiti_id, info->>'name' from public.somiti_settings where id=1;`
+Verify each UUID with the respective owner. Configure Edge Function secrets in Supabase, outside the app and source control.
+
+- RESEND_API_KEY for the sender account
+- BACKUP_FROM for the verified sender address
+- BACKUP_ROUTES as a single JSON object keyed by exact lowercase society UUID
+
+```json
+{
+  "<amanot-uuid>": {"key":"<64 random hex digits>"},
+  "<n11-uuid>": {"key":"<different 64 random hex digits>"}
+}
+```
+
+Generate each key separately with `openssl rand -hex 32`. Give each owner their own key through a separate secure channel and retain old keys for older attachments. Never put keys in email or EXPO_PUBLIC variables.
+
+Deploy with `supabase functions deploy email-backup` and release the updated client. In Settings → Backup, an admin or super_admin enters the society email and verifies it with the six-digit inbox code. This address is shared by the society. It replaces the previous destination only after successful verification by the requesting account. Old secret-based email addresses are ignored. Codes expire in ten minutes, with five attempts and one request per minute per society. No schedule is needed. Test with controlled sample accounts before live use. Check both inboxes and verify recovery. Provider acceptance does not confirm inbox delivery. Requests are limited to 5 MiB including the JSON envelope and one per society per minute, including failed submissions.
+
+Open scripts/recover-email.html locally in a modern browser. Select the attachment and enter the matching key to save the decrypted society JSON. This is the existing app export. The legacy importer only handles supported records in an empty society. Keep full database and photo backups separately.
+
+Run `node scripts/test-email-backup.cjs` for mocked delivery and `node scripts/test-backup-destination.cjs` for database permissions and verification.

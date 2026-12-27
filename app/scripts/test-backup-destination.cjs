@@ -1,0 +1,48 @@
+const {PGlite}=require('@electric-sql/pglite');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+ const db=new PGlite();
+ const id=crypto.randomUUID(), other=crypto.randomUUID(), actor=crypto.randomUUID();
+ await db.exec(`
+ create role anon; create role authenticated; create role service_role;
+ create schema auth;
+ create table public.somitis(id uuid primary key);
+ insert into somitis values ('${id}'),('${other}');
+ create function auth.uid() returns uuid language sql as $$select '${actor}'::uuid$$;
+ create function public.current_somiti_id() returns uuid language sql as $$select '${id}'::uuid$$;
+ create function public.session_ready() returns boolean language sql as $$select true$$;
+ create function public.my_role() returns text language sql as $$select current_setting('test.role')$$;
+ set test.role='admin';
+ `);
+ for(const file of ['20261227120000_backup_email','20261227130000_backup_destination'])
+   await db.exec(fs.readFileSync(__dirname+'/../supabase/migrations/'+file+'.sql','utf8'));
+ const value=async sql=>(await db.query('select '+sql+' as result')).rows[0].result;
+ const start=email=>value(`start_backup_verification('${id}','${actor}','${email}','123456')`);
+ const dest=(email,otp)=>value(`backup_destination('${id}'${email?",'"+email+"','"+otp+"'":''})`);
+ await db.exec('set role authenticated');
+ await assert.rejects(start('fake@example.com'));
+ await assert.rejects(value(`backup_destination('${other}')`));
+ await db.exec("set test.role='cashier'");
+ await assert.rejects(dest());
+ await db.exec("set test.role='admin';set role service_role");
+ assert.equal(await start('a@example.org'),true);
+ assert.equal(await start('b@example.org'),false);
+ await db.exec('set role authenticated');
+ assert.equal((await dest()).email,null);
+ assert.equal((await dest('a@example.org','123456')).email,'a@example.org');
+ assert.equal((await dest('a@example.org','123456')).status,'expired');
+ const reset=()=>db.exec("reset role;update backup_destinations set issued=now()-interval '2 minutes';set role service_role");
+ await reset();
+ await start('b@example.org');
+ await db.exec("set role authenticated;set test.role='super_admin'");
+ for(let i=0;i<5;i++) assert.equal((await dest('b@example.org','000000')).status,i===4?'expired':'incorrect');
+ assert.equal((await dest('b@example.org','123456')).status,'expired');
+ assert.equal((await dest()).email,'a@example.org');
+ await reset();
+ await start('b@example.org');
+ await db.exec('set role authenticated');
+ assert.equal((await dest('b@example.org','123456')).email,'b@example.org');
+ await db.close();
+ console.log('PASS backup destination SQL permissions, isolation, rotation, cooldown, retry limit and replay');
+})().catch(e=>{console.error(e.message);process.exitCode=1});
