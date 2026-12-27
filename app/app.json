@@ -3,7 +3,7 @@
     "name": "N11 Business",
     "icon": "./assets/icon.png",
     "slug": "amanot",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "primaryColor": "#0F5E4A",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.amanot.app",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png",
